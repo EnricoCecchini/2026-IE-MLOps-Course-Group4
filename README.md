@@ -23,7 +23,8 @@ Run every command from the repository root.
    `conda env update -f environment.yml --prune`.
 
    Without conda: use Python 3.10.6 (the version in `.python-version`), then
-   `python -m venv .venv`, activate it, and run `pip install -r requirements-dev.txt`.
+   `uv venv .venv --python 3.10.6`, activate it, and run `uv pip install -r requirements-dev.txt`
+   ([uv](https://docs.astral.sh/uv/) is the project's installer; add new packages with `uv pip install`).
 
    Package versions are set in one place: `requirements.txt` lists what the pipeline needs
    to run, and `requirements-dev.txt` adds notebooks, tests and flake8. `environment.yml`
