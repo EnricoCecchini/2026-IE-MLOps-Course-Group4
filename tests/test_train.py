@@ -1,4 +1,5 @@
 """Tests for src/train.py."""
+import copy
 import joblib
 import numpy as np
 import pandas as pd
@@ -281,10 +282,11 @@ def test_run_saves_a_bundle_that_reproduces_predictions(tmp_path):
 
     reserved = result.splits.reserved
     X = transform_features(bundle["preprocessor"], reserved, EXPECTED_COLUMNS)
-    assert np.allclose(predict_linear(bundle["model"], X), predict_linear(result.final_model, X))
+    # Saved coefficients are rounded to cents, so predictions match to within a few units of charges.
+    assert np.allclose(predict_linear(bundle["model"], X), predict_linear(result.final_model, X), rtol=0, atol=2)
     from src.infer import infer
 
-    np.testing.assert_allclose(infer(bundle, reserved).prediction, predict_linear(result.final_model, X))
+    np.testing.assert_allclose(infer(bundle, reserved).prediction, predict_linear(bundle["model"], X))
 
 
 def test_saved_model_does_not_contain_training_rows(tmp_path):
@@ -295,6 +297,16 @@ def test_saved_model_does_not_contain_training_rows(tmp_path):
     bundle = joblib.load(tmp_path / "models" / "model.joblib")
     assert bundle["model"].model.exog is None
     assert bundle["model"].model.endog is None
+
+
+def test_saved_model_is_the_same_bytes_despite_optimiser_noise(tmp_path):
+    """Coefficients that differ only by the fit's tolerance, as between Windows and Linux, save the same file."""
+    result = run_train(make_clean())
+    noisy = copy.deepcopy(result.final_model)
+    noisy._results.params = noisy._results.params + 1e-5
+    for name, model in (("a", result.final_model), ("b", noisy)):
+        save_model(result._replace(final_model=model), tmp_path / name, TARGET, NUMERIC, CATEGORICAL)
+    assert (tmp_path / "a").read_bytes() == (tmp_path / "b").read_bytes()
 
 
 def test_model_bundle_predicts_like_the_saved_file_without_touching_disk(tmp_path):
@@ -380,7 +392,8 @@ def test_saved_bundle_scores_like_the_final_model_on_reserved_rows(tmp_path):
         columns=result.feature_columns,
         index=reserved.index,
     )
-    assert from_bundle == pytest.approx(evaluate(result.final_model, X_reserved, reserved[TARGET]))
+    # The tolerance covers the saved coefficients being rounded to cents.
+    assert from_bundle == pytest.approx(evaluate(result.final_model, X_reserved, reserved[TARGET]), abs=0.1)
 
 
 # ---------- training objective matches the business case ----------

@@ -21,7 +21,7 @@ def test_missing_alias_is_a_clear_error(tracking_cfg):
         resolve_model(tracking_cfg)
 
 
-def test_missing_model_file_is_a_clear_error(tracking_cfg):
+def test_missing_model_file_is_a_clear_error(tracking_cfg, tmp_path: Path):
     """A version whose run does not exist names the MLflow server instead of a traceback."""
     with pytest.raises(ConnectionError, match="MLflow at file:"):
-        download_model(tracking_cfg, UNKNOWN_VERSION, Path("unused"))
+        download_model(tracking_cfg, UNKNOWN_VERSION, tmp_path)

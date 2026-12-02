@@ -40,6 +40,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
+from statsmodels.regression.linear_model import RegressionResults, RegressionResultsWrapper
 from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
 
@@ -56,6 +57,9 @@ OBJECTIVES = {
     "absolute_error": lambda y, X: sm.QuantReg(y, X).fit(q=0.5),  # median regression
     "squared_error": lambda y, X: sm.OLS(y, X).fit(),  # ordinary least squares
 }
+# The fit stops at a tolerance, so coefficients differ by about 0.00005 between operating systems. Saving them in
+# cents gives the same model file, and so the same dvc.lock, everywhere (MAE changes by less than 0.01).
+COEFFICIENT_DECIMALS = 2
 OBJECTIVE_FOR_METRIC = {"mae": "absolute_error", "rmse": "squared_error", "r2": "squared_error"}
 
 
@@ -336,8 +340,10 @@ def model_bundle(
 
     This is exactly what :func:`save_model` writes, so the pipeline can score
     the reserved sample with :func:`src.infer.infer` and apply the quality gate
-    *before* anything is saved. Training rows are stripped from the model copy
-    to keep personal data out of the bundle.
+    *before* anything is saved. The bundled model keeps only what prediction
+    needs: the coefficients, rounded to ``COEFFICIENT_DECIMALS``. Training rows are
+    stripped to keep personal data out of the bundle, and the optimiser's history is
+    left out because it differs between operating systems.
 
     Args:
         result: Output of :func:`train_model`.
@@ -351,8 +357,9 @@ def model_bundle(
     """
     model = copy.deepcopy(result.final_model)
     model.remove_data()  # Keep the training rows out of the bundle.
+    coefficients = np.round(model.params.to_numpy(), COEFFICIENT_DECIMALS)
     return {
-        "model": model,
+        "model": RegressionResultsWrapper(RegressionResults(model.model, coefficients)),
         "predictors": list(numeric) + list(categorical),
         "categorical": list(categorical),
         "feature_columns": result.feature_columns,
@@ -388,13 +395,14 @@ def save_model(
         OSError: If the file cannot be written.
     """
     model_path.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(model_bundle(result, target, numeric, categorical), model_path)
+    bundle = model_bundle(result, target, numeric, categorical)
+    joblib.dump(bundle, model_path)
 
     reserved = result.splits.reserved
     loaded = joblib.load(model_path)
     columns = result.feature_columns
     from_file = predict_linear(loaded["model"], transform_features(loaded["preprocessor"], reserved, columns))
-    in_memory = predict_linear(result.final_model, transform_features(result.final_preprocessor, reserved, columns))
+    in_memory = predict_linear(bundle["model"], transform_features(result.final_preprocessor, reserved, columns))
     if not np.allclose(from_file, in_memory):
         raise ValueError(f"Saved model at {model_path} does not reproduce the fitted model")
     logger.info("Saved model to %s", model_path)

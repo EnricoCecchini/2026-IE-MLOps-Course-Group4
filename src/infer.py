@@ -39,6 +39,9 @@ from src.utils import check_output_paths, load_model, run_command, write_csv
 
 logger = logging.getLogger(__name__)
 
+# Drops floating-point noise, so the same model writes the same predictions file on every operating system.
+PREDICTION_DECIMALS = 6
+
 
 def infer(bundle: Mapping[str, Any], frame: pd.DataFrame) -> pd.DataFrame:
     """Predict charges for new records with a saved model bundle.
@@ -71,7 +74,7 @@ def infer(bundle: Mapping[str, Any], frame: pd.DataFrame) -> pd.DataFrame:
     predicted = predict_linear(bundle["model"], X)
     if predicted.shape != (len(frame),) or not np.isfinite(predicted).all():
         raise ValueError("Model must return one finite prediction per row")
-    return pd.DataFrame({"prediction": predicted}, index=frame.index)
+    return pd.DataFrame({"prediction": np.round(predicted, PREDICTION_DECIMALS)}, index=frame.index)
 
 
 def run(
