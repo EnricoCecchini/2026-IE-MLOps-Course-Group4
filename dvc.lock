@@ -17,8 +17,8 @@ stages:
       size: 915
     - path: src
       hash: md5
-      md5: 3b98b69067474f503ce649b397d65eb9.dir
-      size: 112415
+      md5: 2ab784efb0dd34f8e538633cfe117844.dir
+      size: 113253
       nfiles: 15
     outs:
     - path: data/inference/inference.csv
@@ -31,9 +31,9 @@ stages:
       size: 54351
     - path: models/model.joblib
       hash: md5
-      md5: c3408a07fb03dfc235cd5f170a16f7ed
-      size: 96221
+      md5: fa584d3ff3d7ee81bfd7d9f0609f4994
+      size: 5590
     - path: reports/predictions.csv
       hash: md5
-      md5: ce0f41dc5a32947e1b049764593f9ffc
-      size: 2460
+      md5: c5ae0ab01ab216381e4324f88beb5c98
+      size: 1371
