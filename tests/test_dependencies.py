@@ -11,7 +11,8 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-LOCAL_MODULES = {"src", "scripts", "conftest"}
+# Project packages and the test modules themselves, which tests may import from each other.
+LOCAL_MODULES = {"src", "scripts"} | {path.stem for path in (ROOT / "tests").glob("*.py")}
 
 
 def normalise(name: str) -> str:
