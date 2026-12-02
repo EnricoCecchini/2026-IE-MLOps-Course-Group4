@@ -6,3 +6,7 @@
 *.dvc text eol=lf
 dvc.lock text eol=lf
 requirements.txt text eol=lf
+# The image build runs these through a Linux shell, where a CR breaks commands
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+conda-lock.yml text eol=lf

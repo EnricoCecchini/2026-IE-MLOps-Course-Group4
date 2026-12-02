@@ -6,7 +6,7 @@
 #           conda and pip setups can never drift apart. conda provides Python and pip;
 #           pip installs the pinned packages from PyPI.
 #
-# Stage 3: a lock file (e.g. conda-lock or pip-tools) also freezes transitive dependencies
+# Locked    conda-lock.yml freezes every package for linux-64, for the Docker image (README, "Docker image")
 
 name: insurance-mlops
 channels:
