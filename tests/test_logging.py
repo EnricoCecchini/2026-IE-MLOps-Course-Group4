@@ -1,6 +1,7 @@
 """Tests for src/logging.py and for how every module shares its configuration."""
 import ast
 import logging
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -95,7 +96,8 @@ def test_project_config_logs_to_an_ignored_file_in_append_mode():
     assert settings["level"] == logging.INFO
     assert settings["log_file"] == DEFAULT_CONFIG_PATH.parent / "logs" / "pipeline.log"
     assert "%(name)s" in settings["format"]
-    assert "logs/**" in (DEFAULT_CONFIG_PATH.parent / ".gitignore").read_text(encoding="utf-8")
+    ignored = subprocess.run(["git", "check-ignore", "-q", "logs/pipeline.log"], cwd=DEFAULT_CONFIG_PATH.parent)
+    assert ignored.returncode == 0, "the log file must be git-ignored"
 
 
 # ---------- every module shares the one configuration ----------
