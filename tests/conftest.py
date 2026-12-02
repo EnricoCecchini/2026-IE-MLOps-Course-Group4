@@ -160,3 +160,28 @@ def project(tmp_path: Path, messy_raw_frame: pd.DataFrame, schema: dict,
     config_path = tmp_path / "config.yaml"
     config_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     return config_path
+
+
+@pytest.fixture(autouse=True)
+def tracking_off(monkeypatch):
+    """Keep every test offline, whatever the developer's environment or .env says."""
+    monkeypatch.setenv("MLFLOW_MODE", "disabled")
+
+
+@pytest.fixture
+def online(monkeypatch, tracking_off):
+    """Turn tracking on; combine it with ``tracking_cfg`` so nothing leaves the machine."""
+    monkeypatch.setenv("MLFLOW_MODE", "online")
+
+
+@pytest.fixture
+def tracking_cfg(tmp_path: Path, monkeypatch) -> dict:
+    """Tracking settings that point at a local MLflow store in the test's folder."""
+    monkeypatch.setenv("MLFLOW_ALLOW_FILE_STORE", "true")
+    return {
+        "tracking": {
+            "uri": (tmp_path / "mlflow").as_uri(), "experiment": "test-experiment",
+            "registered_model": "test-model", "alias": "prod",
+        },
+        "paths": {"model_artifact": "models/model.joblib"},
+    }
