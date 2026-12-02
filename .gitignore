@@ -35,6 +35,9 @@ data/**
 !data/inference/
 !data/**/.gitkeep
 !data/**/README.md
+# DVC pointer files are committed; the data they describe lives on DagsHub
+!data/**/*.dvc
+!data/**/.gitignore
 
 # Generated outputs (recreated by: python -m src.main)
 models/**
