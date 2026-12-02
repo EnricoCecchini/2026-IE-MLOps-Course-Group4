@@ -18,6 +18,7 @@ permissions:
 
 env:
   DVC_NO_ANALYTICS: "1"
+  MLFLOW_MODE: disabled  # CI never records runs or registers models
 
 jobs:
   lint:

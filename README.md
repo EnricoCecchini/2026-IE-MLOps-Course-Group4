@@ -58,8 +58,8 @@ Run every command from the repository root.
    other outputs. The dataset's original source is
    [Kaggle](https://www.kaggle.com/datasets/mosapabdelghany/medical-insurance-cost-dataset).
 
-5. **Secrets.** Only the DagsHub token above is needed for now. `.env.example` lists the names that later stages will
-   need; copy it to `.env` and fill in values only when a stage asks for them. Never commit `.env`.
+5. **Secrets.** Running the pipeline needs only the DagsHub token above. To record runs in MLflow, copy
+   `.env.example` to `.env` and fill it in (see [Experiment tracking](#experiment-tracking)). Never commit `.env`.
 
 6. **Check the setup.** Both commands should finish without errors:
 
@@ -103,6 +103,23 @@ and are tagged with the module name. The log file is git-ignored.
 fails, `dvc repro` fails too and `dvc.lock` is not updated. Run it with the project environment active.
 The raw data is tracked by `data/raw/insurance.csv.dvc`; the CSV itself never goes to Git. After a run
 that changes the data or the model, commit `dvc.lock` and the pointers, and run `dvc push`.
+
+### Experiment tracking
+
+Runs are recorded in MLflow on DagsHub (`tracking` section of `config.yaml`). Tracking is **off by default**:
+the pipeline behaves the same without it and needs no account. To turn it on, set these in `.env` (names in
+`.env.example`):
+
+- `MLFLOW_MODE`: `online`
+- `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`: your DagsHub username and access token
+
+Each run then records all settings, the Git commit and raw-data MD5 it used (commits marked `-dirty` had
+uncommitted changes), and the model's and baseline's metrics. After the quality gate passes, the model file is
+uploaded and registered as a new version of `insurance-cost-model`. A failed gate marks the run FAILED and
+registers nothing. If tracking is on but DagsHub cannot be reached, the command stops with a clear error.
+
+**A person moves the `prod` alias** on DagsHub after reviewing a version; no code does. `src/tracking.py`
+does all the writing and `src/registry.py` all the reading (the alias, then its model file). CI runs with tracking disabled.
 
 `src/features.py` defines the shared feature recipe. Training selects the categorical
 reference levels on the training split, fits median imputation on the appropriate fit

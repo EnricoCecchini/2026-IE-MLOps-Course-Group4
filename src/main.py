@@ -6,6 +6,8 @@ import logging
 from pathlib import Path
 from typing import Sequence
 
+from dotenv import load_dotenv
+
 from src.baseline import BASELINE_SETTINGS, compare_to_baseline
 from src.clean_data import clean_data
 from src.config import COLUMN_SETTINGS, DEFAULT_CONFIG_PATH, PROJECT_ROOT, load_config, require_settings
@@ -16,6 +18,7 @@ from src.train import (
     TRAINING_SETTINGS, model_bundle, objective_mismatch, save_model, train_model, training_settings,
 )
 from src.logging import setup_logging
+from src.tracking import log_config, log_metrics, register_model, start_run
 from src.utils import check_output_paths, exit_on_error, write_csv
 from src.validate import validate_data, validation_rules
 
@@ -32,6 +35,8 @@ def run(config_path: Path, root: Path = PROJECT_ROOT, raw_path: Path | None = No
     and their predictions go to ``paths.predictions``.
     The similar-customers baseline is scored on the same reserved rows and
     logged next to the model, so every run shows whether the model beats it.
+    With ``MLFLOW_MODE=online`` the run is also recorded in MLflow, and a model that
+    passes the gate is registered; a failed gate marks the MLflow run as failed.
 
     Args:
         config_path: YAML settings file (paths, data, evaluation, quality_gate).
@@ -46,6 +51,7 @@ def run(config_path: Path, root: Path = PROJECT_ROOT, raw_path: Path | None = No
         FileNotFoundError: If the raw data does not exist.
         ValueError: If a required setting is missing, paths collide, data is
             invalid, the gate is misconfigured, or the model fails the quality gate.
+        ConnectionError: If tracking is on and MLflow cannot be used.
     """
     cfg = load_config(config_path)
     require_settings(cfg, [*COLUMN_SETTINGS, 'data.required_columns', *TRAINING_SETTINGS, *BASELINE_SETTINGS,
@@ -60,29 +66,34 @@ def run(config_path: Path, root: Path = PROJECT_ROOT, raw_path: Path | None = No
     mismatch = objective_mismatch(cfg)
     if mismatch:
         logger.warning(mismatch)
-    raw = load_data(source, required_columns=data['required_columns'])
-    audit_data(raw)
-    clean = clean_data(raw, data['target'], data['numeric'], data['categorical'])
-    validate_data(clean, data['required_columns'], data['target'], data['numeric'],
-                  **validation_rules(cfg))
-    write_csv(clean, processed_path)
-    result = train_model(clean, data['target'], data['numeric'], data['categorical'],
-                         **training_settings(cfg))
-    columns = (data['target'], data['numeric'], data['categorical'])
-    reserved = result.splits.reserved
-    write_csv(reserved[[*data['numeric'], *data['categorical']]], inference_path)
-    bundle = model_bundle(result, *columns)
-    evaluated = infer(bundle, reserved)
-    metrics = scores(reserved[data['target']], evaluated['prediction'], metrics_from_config(cfg))
-    logger.info('Reserved-sample metrics: %s', metrics)
-    baseline = compare_to_baseline(result.splits.development, reserved, cfg)['similar_customers']
-    logger.info('Similar-customers baseline on the same rows: %s', baseline)
-    # The gate raises when the model is not good enough, so a failing model is never saved.
-    logger.info('Quality gate passed: %s', enforce_quality_gate(metrics, cfg))
-    predictions = infer(bundle, load_data(inference_path))
-    save_model(result, model_path, *columns)
-    write_csv(predictions, output_path)
-    logger.info('Wrote %d predictions to %s', len(predictions), output_path)
+    with start_run(cfg) as tracked:
+        raw = load_data(source, required_columns=data['required_columns'])
+        log_config(tracked, cfg, source)
+        audit_data(raw)
+        clean = clean_data(raw, data['target'], data['numeric'], data['categorical'])
+        validate_data(clean, data['required_columns'], data['target'], data['numeric'],
+                      **validation_rules(cfg))
+        write_csv(clean, processed_path)
+        result = train_model(clean, data['target'], data['numeric'], data['categorical'],
+                             **training_settings(cfg))
+        columns = (data['target'], data['numeric'], data['categorical'])
+        reserved = result.splits.reserved
+        write_csv(reserved[[*data['numeric'], *data['categorical']]], inference_path)
+        bundle = model_bundle(result, *columns)
+        evaluated = infer(bundle, reserved)
+        metrics = scores(reserved[data['target']], evaluated['prediction'], metrics_from_config(cfg))
+        logger.info('Reserved-sample metrics: %s', metrics)
+        log_metrics(tracked, metrics)
+        baseline = compare_to_baseline(result.splits.development, reserved, cfg)['similar_customers']
+        logger.info('Similar-customers baseline on the same rows: %s', baseline)
+        log_metrics(tracked, baseline, prefix='baseline_')
+        # The gate raises when the model is not good enough, so a failing model is never saved or registered.
+        logger.info('Quality gate passed: %s', enforce_quality_gate(metrics, cfg))
+        predictions = infer(bundle, load_data(inference_path))
+        save_model(result, model_path, *columns)
+        write_csv(predictions, output_path)
+        logger.info('Wrote %d predictions to %s', len(predictions), output_path)
+        register_model(tracked, cfg, model_path)
     return metrics
 
 
@@ -108,12 +119,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     def configure_and_run() -> dict[str, float]:
-        """Configure logging from config.yaml, then run every stage.
+        """Configure logging from config.yaml, read ``.env`` from the root, then run every stage.
 
         Returns:
             Reserved-sample metrics from :func:`run`.
         """
         setup_logging(load_config(args.config), args.root)
+        load_dotenv(args.root / '.env')
         return run(args.config, args.root, args.data)
 
     exit_on_error(configure_and_run, logger)
