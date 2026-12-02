@@ -136,9 +136,38 @@ gate, fails if the run does not reproduce the committed `dvc.lock`, and runs the
 the `pipeline-evidence` artifact, never the model. CI needs `DAGSHUB_USER` as a repository
 variable and `DAGSHUB_TOKEN` as a repository secret; branch protection should require both jobs.
 
+## Docker image
+
+The `Dockerfile` packages the prediction API (`src/api.py`, **not written yet**, so the image cannot be built yet),
+`config.yaml` and `models/model.joblib`, never the training code or data.
+
+- **Environment:** installed from `conda-lock.yml` (linux-64, every package version and checksum fixed), then trimmed to
+  what the API imports; DVC, MLflow, tests and notebooks are left out.
+- **Files:** `.dockerignore` excludes everything, then adds back only the lock, the settings, the model and the modules
+  prediction imports. `tests/test_docker.py` fails if the serving code imports a module that is not let in, or if the
+  lock and `requirements*.txt` disagree.
+- **Runs** as a non-root user on `$PORT` (default 8000), with a health check on `/health`.
+
+Build and run it locally (after `dvc pull`, so the model exists):
+
+```bash
+docker build --build-arg GIT_COMMIT=$(git rev-parse HEAD) -t insurance-api:local .
+docker run --rm -p 8000:8000 insurance-api:local
+```
+
+**After changing `requirements*.txt` or `environment.yml`, update the lock.** conda-lock cannot read the
+`-r requirements-dev.txt` line, so the pins are written into a temporary copy first (Linux, macOS or Git Bash, with
+conda-lock installed; Docker works too: see the `builder` stage):
+
+```bash
+{ sed '/- -r /d' environment.yml; grep -hE '^[a-z].*==' requirements.txt requirements-dev.txt | sed 's/^/      - /'; } > lock-input.yml
+conda-lock -p linux-64 -f lock-input.yml --lockfile conda-lock.yml
+rm lock-input.yml
+```
+
 ## Releases and rollback
 
-**Not usable yet:** `.github/workflows/deploy.yml` still needs the API, `Dockerfile` and `scripts/smoke_test.py`, plus
+**Not usable yet:** `.github/workflows/deploy.yml` still needs the API and `scripts/smoke_test.py`, plus
 the repository secret `RENDER_DEPLOY_HOOK_URL` and variable `RENDER_SERVICE_URL`. No release has been published.
 
 **Release.** A person decides what ships and when; the workflow does the rest:
