@@ -117,7 +117,8 @@ def write_csv(frame: pd.DataFrame, path: Path) -> None:
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    frame.to_csv(path, index=False)
+    # LF on every OS, so the same data has the same DVC hash on Windows and Linux.
+    frame.to_csv(path, index=False, lineterminator="\n")
 
 
 def load_model(path: Path):
