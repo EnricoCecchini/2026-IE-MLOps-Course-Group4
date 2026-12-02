@@ -1,8 +1,8 @@
 """
 logging.py  [Logging setup: configured once, shared by every module]
 ====================================================================
-Purpose   Configure the root logger from the `logging` section of config.yaml
-Input     Loaded config: logging.level, logging.log_file, logging.format (all optional)
+Purpose   Configure the root logger from config.yaml
+Input     Loaded config: paths.log_file, logging.level, logging.format (all optional)
 Output    Console handler + append-mode file handler on the root logger
 Called by main.py (and utils.run_command for each stage's own CLI), once, before any work
 
@@ -30,12 +30,12 @@ _OWNED = "_pipeline_handler"
 
 
 def logging_settings(cfg: Mapping[str, Any], root: Path = Path(".")) -> dict[str, Any]:
-    """Read and validate the ``logging`` section of the config.
+    """Read and validate the logging settings of the config.
 
     Args:
-        cfg: Loaded configuration; the ``logging`` section and each key in it
-            are optional.
-        root: Folder that a relative ``logging.log_file`` resolves against.
+        cfg: Loaded configuration; ``paths.log_file``, ``logging.level`` and
+            ``logging.format`` are all optional.
+        root: Folder that a relative ``paths.log_file`` resolves against.
 
     Returns:
         ``{"level": int, "log_file": Path | None, "format": str}``, e.g.
@@ -52,7 +52,7 @@ def logging_settings(cfg: Mapping[str, Any], root: Path = Path(".")) -> dict[str
     log_format = settings.get("format", DEFAULT_FORMAT)
     if not isinstance(log_format, str) or not log_format.strip():
         raise ValueError(f"logging.format must be a non-empty string, got {log_format!r}")
-    log_file = settings.get("log_file")
+    log_file = (cfg.get("paths") or {}).get("log_file")
     return {
         "level": logging.getLevelName(level_name),
         "log_file": Path(root) / log_file if log_file else None,
@@ -83,7 +83,7 @@ def setup_logging(cfg: Mapping[str, Any], root: Path = Path(".")) -> int:
 
     Args:
         cfg: Loaded configuration, see :func:`logging_settings`.
-        root: Folder that a relative ``logging.log_file`` resolves against.
+        root: Folder that a relative ``paths.log_file`` resolves against.
 
     Returns:
         The numeric level applied, e.g. ``logging.INFO``.

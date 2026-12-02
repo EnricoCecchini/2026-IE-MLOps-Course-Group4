@@ -1,6 +1,6 @@
-# requirements-dev.txt  [Development dependencies: runtime + notebooks + quality tools]
+# requirements-dev.txt  [Development dependencies: runtime + notebooks + data versioning + quality tools]
 # -------------------------------------------------------------------
-# Install   pip install -r requirements-dev.txt   (or: conda env create -f environment.yml)
+# Install   uv pip install -r requirements-dev.txt   (or: conda env create -f environment.yml)
 # Rule      Every package imported by tests/ or notebooks/ is listed here or in
 #           requirements.txt, with an exact == pin.
 
@@ -17,6 +17,10 @@ matplotlib==3.10.9
 pillow==12.3.0
 pyparsing==3.3.3
 seaborn==0.13.2
+
+# Data versioning: DVC with the data stored on DagsHub (command-line tools, not imported by src/)
+dagshub==0.3.17
+dvc==3.67.1
 
 # Quality: tests, coverage, style
 flake8==7.4.1

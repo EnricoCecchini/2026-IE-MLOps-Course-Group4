@@ -268,10 +268,10 @@ def run(
     fitted here. Only load trusted joblib artifacts.
 
     Args:
-        config_path: YAML settings file (``paths.model``, ``evaluation.metrics``;
+        config_path: YAML settings file (``paths.model_artifact``, ``evaluation.metrics``;
             ``data.target`` for models that are not bundles).
         data_path: Held-out CSV including the target column; never training data.
-        model_path: Optional model file overriding ``paths.model``.
+        model_path: Optional model file overriding ``paths.model_artifact``.
         output_dir: Optional folder for ``evaluation_scores.csv`` and
             ``evaluation_predictions.csv``.
 
@@ -285,8 +285,8 @@ def run(
         KeyError: If the data lacks a predictor column.
     """
     cfg = load_config(config_path)
-    require_settings(cfg, [] if model_path else ["paths.model"])
-    artifact = load_model(model_path or PROJECT_ROOT / cfg["paths"]["model"])
+    require_settings(cfg, [] if model_path else ["paths.model_artifact"])
+    artifact = load_model(model_path or PROJECT_ROOT / cfg["paths"]["model_artifact"])
     if isinstance(artifact, dict):
         target, model = artifact["target"], artifact["model"]
     else:

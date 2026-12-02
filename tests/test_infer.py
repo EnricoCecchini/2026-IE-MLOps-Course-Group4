@@ -87,16 +87,17 @@ def files(tmp_path, bundle):
     data = tmp_path / "new.csv"
     pd.DataFrame({"age": [25., 35.], "sex": ["m", "f"]}).to_csv(data, index=False)
     config = tmp_path / "config.yaml"
-    config.write_text(yaml.safe_dump({"paths": {"model": "model.joblib", "predictions": "output/predictions.csv"}}))
+    config.write_text(yaml.safe_dump({"paths": {
+        "model_artifact": "model.joblib", "inference_data": "new.csv", "predictions": "output/predictions.csv"}}))
     return model, data, config
 
 
 def test_cli_config_defaults_and_roundtrip(files, tmp_path):
-    """The CLI writes predictions to the configured folder and leaves its inputs unchanged."""
+    """The CLI scores paths.inference_data into paths.predictions and leaves its inputs unchanged."""
     model, data, config = files
     original_model = model.read_bytes()
     original_data = data.read_bytes()
-    result = main(["--config", str(config), "--root", str(tmp_path), "--data", str(data)])
+    result = main(["--config", str(config), "--root", str(tmp_path)])
     saved = pd.read_csv(tmp_path / "output" / "predictions.csv")
     pd.testing.assert_frame_equal(saved, result)
     np.testing.assert_allclose(saved.prediction, [400., 450.])
@@ -131,11 +132,16 @@ def test_cli_does_not_overwrite_inputs(files, protected, caplog):
     assert path.read_bytes() == before
 
 
-def test_cli_requires_explicit_data():
-    """The CLI exits with a usage error when --data is missing."""
+def test_cli_needs_data_from_the_config_or_the_command_line(files, tmp_path, caplog):
+    """Without --data and without paths.inference_data, the missing setting is named."""
+    _, _, config = files
+    cfg = yaml.safe_load(config.read_text())
+    del cfg["paths"]["inference_data"]
+    config.write_text(yaml.safe_dump(cfg))
     with pytest.raises(SystemExit) as exc:
-        main([])
-    assert exc.value.code == 2
+        main(["--config", str(config), "--root", str(tmp_path)])
+    assert exc.value.code == 1
+    assert "paths.inference_data" in caplog.text
 
 
 def test_single_prediction_meets_the_one_second_response_limit(bundle):

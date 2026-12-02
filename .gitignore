@@ -1,7 +1,3 @@
-# .gitignore  [What Git must never track]
-# Purpose: keep data, secrets and generated files out of GitHub
-# Kept as real rules on purpose: a missing rule can leak personal data or secrets
-
 # Python
 __pycache__/
 *.py[cod]
@@ -19,7 +15,10 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .coverage
+coverage.xml
 htmlcov/
+dist/
+build/
 
 # OS and IDE
 .DS_Store
@@ -27,22 +26,27 @@ htmlcov/
 .vscode/*
 !.vscode/settings.json
 
-# Data: never in Git by default (it may hold personal or confidential information)
-data/**
-!data/
-!data/raw/
-!data/processed/
-!data/inference/
-!data/**/.gitkeep
-!data/**/README.md
+# -----------------------------
+# Data
+# Default rule: data never goes to Git (real data may contain personal or confidential information)
+# Data now lives in DagsHub through DVC (.dvc pointer files stay in Git; git clone then dvc pull)
+# -----------------------------
+data/**/*.csv
 
+# -----------------------------
 # Generated outputs (recreated by: python -m src.main)
+# -----------------------------
 models/**
 !models/
-!models/README.md
+!models/.gitkeep
+
 reports/**
 !reports/
-!reports/README.md
-logs/**
-!logs/
-!logs/README.md
+!reports/.gitkeep
+
+logs/
+*.log
+
+# Weights & Biases local files and downloaded artifacts
+wandb/
+artifacts/

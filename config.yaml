@@ -17,8 +17,10 @@
 paths:
   raw_data: "data/raw/insurance.csv"
   processed_data: "data/processed/processed.csv"
-  predictions: "data/inference/predictions.csv"
-  model: "models/model.joblib"
+  predictions: "reports/predictions.csv"
+  model_artifact: "models/model.joblib"
+  inference_data: "data/inference/inference.csv"  # unseen rows without the target; main.py writes the reserved sample here
+  log_file: "logs/pipeline.log"  # opened in append mode: each run adds to it
 data:
   # sex is not used: it is a protected characteristic and adds only ~1% accuracy (README, "Personal data").
   required_columns: ["age", "bmi", "children", "smoker", "region", "charges"]
@@ -26,6 +28,16 @@ data:
   target: "charges"
   numeric: ["age", "bmi", "children"]
   categorical: ["smoker", "region"]
+# Features derived after encoding and imputation (src/features.py). A threshold adds a 0/1 flag named
+# <column>_ge_<edge>; an interaction adds the product of two encoded columns, named <a>_x_<b>.
+# bmi 30 is the WHO obesity edge the similar-customers baseline also uses.
+features:
+  thresholds:
+    bmi: 30
+  interactions:
+    - ["smoker_yes", "age"]
+    - ["smoker_yes", "bmi"]
+    - ["smoker_yes", "bmi_ge_30"]
 validation:
   expected_rows: 1338
   # Business rules, checked by src/validate.py before training. Bounds are inclusive
@@ -70,14 +82,13 @@ model:
 # The business case promises an MAE target and the model is trained to minimise absolute
 # error (model.objective), so training and the gate optimise the same thing. Threshold =
 # 0.90 * baseline_mae, where baseline_mae = 2423.5 is the similar-customers method on the same
-# reserved sample (see README, "Problem and baseline"). The current model scores ~2806 and
-# fails this gate.
+# reserved sample (see README, "Problem and baseline"). The current model scores ~1502 and
+# passes this gate.
 quality_gate:
   metric: "mae"
   threshold: 2181.2
 # Pipeline logging (src/logging.py, set up by main.py): messages at `level` and above go to the
-# console and to `log_file`. Every module logs through logging.getLogger(__name__).
+# console and to `paths.log_file`. Every module logs through logging.getLogger(__name__).
 logging:
   level: "INFO"
-  log_file: "logs/pipeline.log"  # opened in append mode: each run adds to it
   format: "%(asctime)s %(levelname)s %(name)s: %(message)s"

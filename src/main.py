@@ -26,7 +26,10 @@ def run(config_path: Path, root: Path = PROJECT_ROOT, raw_path: Path | None = No
     """Train on development data, score the reserved sample and apply the quality gate.
 
     The model is scored in memory and saved only if it passes the quality
-    gate, so a model that is not good enough never reaches ``paths.model``.
+    gate, so a model that is not good enough never reaches ``paths.model_artifact``.
+    The reserved rows, which no model trains on, are written without the target to
+    ``paths.inference_data``; once the gate passes they are read back and scored,
+    and their predictions go to ``paths.predictions``.
     The similar-customers baseline is scored on the same reserved rows and
     logged next to the model, so every run shows whether the model beats it.
 
@@ -40,18 +43,19 @@ def run(config_path: Path, root: Path = PROJECT_ROOT, raw_path: Path | None = No
         and the model has been saved.
 
     Raises:
+        FileNotFoundError: If the raw data does not exist.
         ValueError: If a required setting is missing, paths collide, data is
             invalid, the gate is misconfigured, or the model fails the quality gate.
     """
     cfg = load_config(config_path)
     require_settings(cfg, [*COLUMN_SETTINGS, 'data.required_columns', *TRAINING_SETTINGS, *BASELINE_SETTINGS,
-                           'paths.processed_data', 'paths.model', 'paths.predictions',
+                           'paths.processed_data', 'paths.model_artifact', 'paths.inference_data', 'paths.predictions',
                            *([] if raw_path is not None else ['paths.raw_data'])])
     paths, data = cfg['paths'], cfg['data']
     source = raw_path if raw_path is not None else root / paths['raw_data']
-    processed_path, model_path = root / paths['processed_data'], root / paths['model']
-    output_path = root / paths['predictions']
-    check_output_paths([processed_path, model_path, output_path], [source, config_path])
+    processed_path, model_path = root / paths['processed_data'], root / paths['model_artifact']
+    inference_path, output_path = root / paths['inference_data'], root / paths['predictions']
+    check_output_paths([processed_path, inference_path, model_path, output_path], [source, config_path])
 
     mismatch = objective_mismatch(cfg)
     if mismatch:
@@ -66,15 +70,19 @@ def run(config_path: Path, root: Path = PROJECT_ROOT, raw_path: Path | None = No
                          **training_settings(cfg))
     columns = (data['target'], data['numeric'], data['categorical'])
     reserved = result.splits.reserved
-    predictions = infer(model_bundle(result, *columns), reserved)
-    metrics = scores(reserved[data['target']], predictions['prediction'], metrics_from_config(cfg))
-    write_csv(predictions, output_path)
+    write_csv(reserved[[*data['numeric'], *data['categorical']]], inference_path)
+    bundle = model_bundle(result, *columns)
+    evaluated = infer(bundle, reserved)
+    metrics = scores(reserved[data['target']], evaluated['prediction'], metrics_from_config(cfg))
     logger.info('Reserved-sample metrics: %s', metrics)
     baseline = compare_to_baseline(result.splits.development, reserved, cfg)['similar_customers']
     logger.info('Similar-customers baseline on the same rows: %s', baseline)
     # The gate raises when the model is not good enough, so a failing model is never saved.
     logger.info('Quality gate passed: %s', enforce_quality_gate(metrics, cfg))
+    predictions = infer(bundle, load_data(inference_path))
     save_model(result, model_path, *columns)
+    write_csv(predictions, output_path)
+    logger.info('Wrote %d predictions to %s', len(predictions), output_path)
     return metrics
 
 
