@@ -10,12 +10,13 @@ stages:
     cmd: python -m src.main
     deps:
       - data/raw/insurance.csv
-      - data/inference/inference.csv
       - src
       - config.yaml
       - requirements.txt
     outs:
       - data/processed/processed.csv:
+          cache: false
+      - data/inference/inference.csv:
           cache: false
       - reports/predictions.csv:
           cache: false

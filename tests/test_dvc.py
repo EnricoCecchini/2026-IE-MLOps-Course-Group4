@@ -34,13 +34,13 @@ def test_stage_runs_main_and_depends_on_data_code_and_settings():
     stage = pipeline_stage()
     assert stage["cmd"] == "python -m src.main"
     paths = load_config(DEFAULT_CONFIG_PATH)["paths"]
-    assert {paths["raw_data"], paths["inference_data"], "src", "config.yaml"} <= set(stage["deps"])
+    assert {paths["raw_data"], "src", "config.yaml"} <= set(stage["deps"])
 
 
 def test_stage_outputs_are_the_files_config_tells_main_to_write():
     """The outs match config.yaml's paths, so DVC versions exactly what main.py writes."""
     paths = load_config(DEFAULT_CONFIG_PATH)["paths"]
-    expected = {paths["processed_data"], paths["predictions"], paths["model_artifact"]}
+    expected = {paths[key] for key in ("processed_data", "inference_data", "predictions", "model_artifact")}
     assert set(output_settings(pipeline_stage())) == expected
 
 

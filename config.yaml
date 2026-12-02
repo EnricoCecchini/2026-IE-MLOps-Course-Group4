@@ -19,7 +19,7 @@ paths:
   processed_data: "data/processed/processed.csv"
   predictions: "reports/predictions.csv"
   model_artifact: "models/model.joblib"
-  inference_data: "data/inference/inference.csv"  # new records, without the target
+  inference_data: "data/inference/inference.csv"  # unseen rows without the target; main.py writes the reserved sample here
   log_file: "logs/pipeline.log"  # opened in append mode: each run adds to it
 data:
   # sex is not used: it is a protected characteristic and adds only ~1% accuracy (README, "Personal data").

@@ -7,10 +7,11 @@ import pytest
 import yaml
 
 from src.main import main
+from src.train import split_data
 
 
 def _write_pipeline_inputs(tmp_path: Path, threshold: float) -> Path:
-    """Write small raw and inference CSVs and a config gated on mae; return the config path."""
+    """Write a small raw CSV and a config gated on mae; return the config path."""
     rows = 80
     frame = pd.DataFrame({
         'age': range(20, 20 + rows), 'sex': ['female', 'male'] * 40,
@@ -24,9 +25,8 @@ def _write_pipeline_inputs(tmp_path: Path, threshold: float) -> Path:
     })
     raw = tmp_path / 'raw.csv'
     frame.to_csv(raw, index=False)
-    frame.drop(columns='charges').head(5).to_csv(tmp_path / 'new.csv', index=False)
     cfg = {'paths': {'raw_data': 'raw.csv', 'processed_data': 'out/clean.csv',
-                     'model_artifact': 'out/model.joblib', 'inference_data': 'new.csv',
+                     'model_artifact': 'out/model.joblib', 'inference_data': 'out/inference.csv',
                      'predictions': 'out/predictions.csv'},
            'data': {'required_columns': list(frame.columns), 'target': 'charges',
                     'numeric': ['age', 'bmi', 'children'], 'categorical': ['sex', 'smoker', 'region']},
@@ -49,7 +49,7 @@ def test_main_runs_pipeline(tmp_path: Path, caplog):
     assert 'Similar-customers baseline on the same rows' in caplog.text
     assert (tmp_path / 'out/model.joblib').is_file()
     assert len(pd.read_csv(tmp_path / 'out/clean.csv')) == 80
-    assert len(pd.read_csv(tmp_path / 'out/predictions.csv')) == 5  # the new records, not the reserved sample
+    assert len(pd.read_csv(tmp_path / 'out/predictions.csv')) == 8
 
 
 def test_main_stops_when_quality_gate_fails(tmp_path: Path, caplog):
@@ -135,7 +135,7 @@ def test_failed_quality_gate_saves_no_model(tmp_path: Path, caplog):
     assert exc.value.code == 1
     assert 'Quality gate failed' in caplog.text
     assert not (tmp_path / 'out' / 'model.joblib').exists()
-    assert not (tmp_path / 'out' / 'predictions.csv').exists()  # a rejected model scores no new records
+    assert not (tmp_path / 'out' / 'predictions.csv').exists()  # a rejected model writes no predictions
 
 
 def test_failed_quality_gate_keeps_the_previously_approved_model(tmp_path: Path):
@@ -152,17 +152,13 @@ def test_failed_quality_gate_keeps_the_previously_approved_model(tmp_path: Path)
     assert model.read_bytes() == approved
 
 
-@pytest.mark.parametrize('break_data, message', [
-    (lambda path: path.unlink(), 'new.csv'),
-    (lambda path: path.write_text('prediction\n1.0\n', encoding='utf-8'), 'Missing required predictors'),
-])
-def test_unusable_inference_data_stops_before_anything_is_saved(tmp_path: Path, caplog, break_data, message):
-    """Missing or wrong inference data names the problem and saves neither model nor predictions."""
+def test_split_writes_the_reserved_rows_without_the_target_as_inference_data(tmp_path: Path):
+    """main.py writes the unseen reserved rows, predictors only, and one prediction for each of them."""
     config = _write_pipeline_inputs(tmp_path, threshold=1e9)
-    break_data(tmp_path / 'new.csv')
-    with pytest.raises(SystemExit) as exc:
-        main(['--root', str(tmp_path), '--config', str(config)])
-    assert exc.value.code == 1
-    assert message in caplog.text
-    assert not (tmp_path / 'out' / 'model.joblib').exists()
-    assert not (tmp_path / 'out' / 'predictions.csv').exists()
+    main(['--root', str(tmp_path), '--config', str(config)])
+    inference = pd.read_csv(tmp_path / 'out' / 'inference.csv')
+    clean = pd.read_csv(tmp_path / 'out' / 'clean.csv')
+    reserved = split_data(clean, seed=47, reserved_size=0.10, test_size=0.25).reserved
+    assert list(inference.columns) == ['age', 'bmi', 'children', 'sex', 'smoker', 'region']
+    pd.testing.assert_frame_equal(inference, reserved[inference.columns].reset_index(drop=True))
+    assert len(pd.read_csv(tmp_path / 'out' / 'predictions.csv')) == len(reserved)

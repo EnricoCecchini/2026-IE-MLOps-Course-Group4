@@ -27,8 +27,9 @@ def run(config_path: Path, root: Path = PROJECT_ROOT, raw_path: Path | None = No
 
     The model is scored in memory and saved only if it passes the quality
     gate, so a model that is not good enough never reaches ``paths.model_artifact``.
-    Once it passes, the new records in ``paths.inference_data`` are scored before
-    anything is saved, and their predictions go to ``paths.predictions``.
+    The reserved rows, which no model trains on, are written without the target to
+    ``paths.inference_data``; once the gate passes they are read back and scored,
+    and their predictions go to ``paths.predictions``.
     The similar-customers baseline is scored on the same reserved rows and
     logged next to the model, so every run shows whether the model beats it.
 
@@ -42,7 +43,7 @@ def run(config_path: Path, root: Path = PROJECT_ROOT, raw_path: Path | None = No
         and the model has been saved.
 
     Raises:
-        FileNotFoundError: If the raw or inference data does not exist.
+        FileNotFoundError: If the raw data does not exist.
         ValueError: If a required setting is missing, paths collide, data is
             invalid, the gate is misconfigured, or the model fails the quality gate.
     """
@@ -54,7 +55,7 @@ def run(config_path: Path, root: Path = PROJECT_ROOT, raw_path: Path | None = No
     source = raw_path if raw_path is not None else root / paths['raw_data']
     processed_path, model_path = root / paths['processed_data'], root / paths['model_artifact']
     inference_path, output_path = root / paths['inference_data'], root / paths['predictions']
-    check_output_paths([processed_path, model_path, output_path], [source, inference_path, config_path])
+    check_output_paths([processed_path, inference_path, model_path, output_path], [source, config_path])
 
     mismatch = objective_mismatch(cfg)
     if mismatch:
@@ -69,6 +70,7 @@ def run(config_path: Path, root: Path = PROJECT_ROOT, raw_path: Path | None = No
                          **training_settings(cfg))
     columns = (data['target'], data['numeric'], data['categorical'])
     reserved = result.splits.reserved
+    write_csv(reserved[[*data['numeric'], *data['categorical']]], inference_path)
     bundle = model_bundle(result, *columns)
     evaluated = infer(bundle, reserved)
     metrics = scores(reserved[data['target']], evaluated['prediction'], metrics_from_config(cfg))

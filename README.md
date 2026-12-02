@@ -67,8 +67,9 @@ python -m src.main --data "C:\path\to\insurance.csv"   # or any local copy
 The command cleans and validates the data, trains a linear model that minimises absolute error
 (median regression, `model.objective` in `config.yaml`), and scores the
 final model in memory on the reserved sample (10% of rows, never used for fitting). It writes
-the cleaned CSV, then applies the **quality gate** (`quality_gate` in `config.yaml`). **Only if the
-gate passes** does it score the new records in `paths.inference_data`, save the model bundle and
+the cleaned CSV and `paths.inference_data` (the reserved rows without `charges`; every run overwrites
+it), then applies the **quality gate** (`quality_gate` in `config.yaml`). **Only if the
+gate passes** does it score the rows in `paths.inference_data`, save the model bundle and
 write the predictions to `paths.predictions` (`reports/predictions.csv`): if the
 reserved-sample MAE is above the threshold, it logs `Quality gate failed`, exits with code 1 and
 writes no model or predictions, so `paths.model_artifact` keeps the last approved model (if any). With the current
