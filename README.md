@@ -12,7 +12,7 @@ Run every command from the repository root.
    cd 2026-IE-MLOps-Course-Group4
    ```
 
-2. **Create and activate the environment** (Python 3.10.6, pinned packages, test and style tools)
+2. **Create and activate the environment** (Python 3.12.14, pinned packages, test and style tools)
 
    ```bash
    conda env create -f environment.yml
@@ -22,8 +22,8 @@ Run every command from the repository root.
    To update an existing environment after the requirements change, run
    `conda env update -f environment.yml --prune`.
 
-   Without conda: use Python 3.10.6 (the version in `.python-version`), then
-   `uv venv .venv --python 3.10.6`, activate it, and run `uv pip install -r requirements-dev.txt`
+   Without conda: use Python 3.12.14 (the version in `.python-version`), then
+   `uv venv .venv --python 3.12.14`, activate it, and run `uv pip install -r requirements-dev.txt`
    ([uv](https://docs.astral.sh/uv/) is the project's installer; add new packages with `uv pip install`).
 
    Package versions are set in one place: `requirements.txt` lists what the pipeline needs
