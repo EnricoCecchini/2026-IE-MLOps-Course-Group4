@@ -1,6 +1,6 @@
 # requirements.txt  [Runtime dependencies: what the pipeline needs to run]
 # -------------------------------------------------------------------
-# Python    3.10.6 (pinned in .python-version and environment.yml)
+# Python    3.12.14 (pinned in .python-version and environment.yml)
 # Install   pip install -r requirements-dev.txt   (development: adds notebooks, tests, style)
 #           pip install -r requirements.txt       (runtime only, e.g. a production image)
 # Rule      Every package imported by src/ is listed here with an exact == pin.
