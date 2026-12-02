@@ -31,8 +31,9 @@ def test_defaults_are_info_on_the_console_only():
 
 
 def test_level_output_path_and_format_come_from_the_config(tmp_path):
-    """logging.level, log_file and format all take effect."""
-    cfg = {"logging": {"level": "debug", "log_file": "logs/run.log", "format": "%(levelname)s|%(message)s"}}
+    """logging.level, logging.format and paths.log_file all take effect."""
+    cfg = {"paths": {"log_file": "logs/run.log"},
+           "logging": {"level": "debug", "format": "%(levelname)s|%(message)s"}}
     assert setup_logging(cfg, root=tmp_path) == logging.DEBUG
     logging.getLogger("src.test").debug("hello file")
     flush_logs()
@@ -43,7 +44,7 @@ def test_log_file_is_opened_in_append_mode_so_runs_accumulate(tmp_path):
     """A second run adds to the log file instead of erasing the first run's messages."""
     log_file = tmp_path / "pipeline.log"
     log_file.write_text("earlier run\n", encoding="utf-8")
-    cfg = {"logging": {"log_file": "pipeline.log", "format": "%(message)s"}}
+    cfg = {"paths": {"log_file": "pipeline.log"}, "logging": {"format": "%(message)s"}}
     for run in ("first run", "second run"):
         setup_logging(cfg, root=tmp_path)
         logging.getLogger("src.main").info(run)
@@ -55,7 +56,7 @@ def test_log_file_is_opened_in_append_mode_so_runs_accumulate(tmp_path):
 
 def test_calling_setup_twice_never_duplicates_messages(tmp_path):
     """Reconfiguring replaces the pipeline's handlers, so each message is written once."""
-    cfg = {"logging": {"log_file": "pipeline.log", "format": "%(message)s"}}
+    cfg = {"paths": {"log_file": "pipeline.log"}, "logging": {"format": "%(message)s"}}
     setup_logging(cfg, root=tmp_path)
     setup_logging(cfg, root=tmp_path)
     logging.getLogger("src.train").info("once")
@@ -162,7 +163,7 @@ def test_module_loggers_write_to_the_configured_file(tmp_path):
     """A message from a module logger such as src.train lands in the configured log file."""
     import src.train
 
-    setup_logging({"logging": {"log_file": "pipeline.log"}}, root=tmp_path)
+    setup_logging({"paths": {"log_file": "pipeline.log"}}, root=tmp_path)
     src.train.logger.info("trained")
     flush_logs()
     assert "INFO src.train: trained" in (tmp_path / "pipeline.log").read_text(encoding="utf-8")

@@ -246,7 +246,7 @@ def write_project(tmp_path, clean: pd.DataFrame):
     cfg = {
         "paths": {
             "processed_data": "data/processed/processed.csv",
-            "model": "models/model.joblib",
+            "model_artifact": "models/model.joblib",
         },
         "data": {"target": TARGET, "numeric": NUMERIC, "categorical": CATEGORICAL},
         "variables": {"seed": SEED},
@@ -347,7 +347,7 @@ def test_main_exits_with_an_error_when_processed_data_is_missing(tmp_path):
 def test_repo_config_has_training_settings():
     """The project config has the model path, processed data path, seed and columns."""
     cfg = yaml.safe_load(DEFAULT_CONFIG_PATH.read_text())
-    assert cfg["paths"]["model"]
+    assert cfg["paths"]["model_artifact"]
     assert cfg["paths"]["processed_data"]
     assert isinstance(cfg["variables"]["seed"], int)
     assert cfg["data"]["target"] == TARGET

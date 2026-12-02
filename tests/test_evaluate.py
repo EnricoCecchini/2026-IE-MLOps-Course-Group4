@@ -144,7 +144,7 @@ def test_cli_saved_models_and_exports(tmp_path, caplog, bundle, export):
     data_path = tmp_path / "held_out.csv"
     held_out.to_csv(data_path, index=False)
     cfg_path = tmp_path / "config.yaml"
-    cfg_path.write_text(yaml.safe_dump({"paths": {"model": str(model_path)}, "data": {"target": "charges"},
+    cfg_path.write_text(yaml.safe_dump({"paths": {"model_artifact": str(model_path)}, "data": {"target": "charges"},
                                         "evaluation": {"metrics": ["mae", "rmse"]}}))
     output = tmp_path / "reports"
     args = ["--config", str(cfg_path), "--data", str(data_path)]
@@ -258,7 +258,7 @@ def saved_regression(tmp_path):
     joblib.dump(LinearRegression().fit(pd.DataFrame({"age": [1.0, 2.0, 3.0]}), [10.0, 20.0, 30.0]),
                 model_path)
     config = tmp_path / "config.yaml"
-    config.write_text(yaml.safe_dump({"paths": {"model": str(model_path)}, "data": {"target": "charges"}}))
+    config.write_text(yaml.safe_dump({"paths": {"model_artifact": str(model_path)}, "data": {"target": "charges"}}))
     return model_path, config
 
 

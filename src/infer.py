@@ -4,8 +4,8 @@ infer.py  [Step 7: INFER]
 Purpose   Turn new, unseen records into predictions with the saved pipeline
 Input     Fitted pipeline + new data (DataFrame, same feature columns, no target)
 Output    DataFrame with a fixed schema: one "prediction" column, same index as input
-Called by main.py (scores the reserved sample) and the CLI below (writes
-          paths.predictions, data/inference/predictions.csv by default)
+Called by main.py (scores the reserved sample, then paths.inference_data) and the CLI below
+          (both write paths.predictions, reports/predictions.csv by default)
 Uses      clean_data.coerce_types (same cleaning as training), features.py, train.predict_linear
 
 Why it matters
@@ -15,7 +15,8 @@ Why it matters
 
 Tests     tests/test_infer.py (stage 2)
 
-Run       python -m src.infer --data new_records.csv [--output data/inference/predictions.csv]
+Run       python -m src.infer [--data new_records.csv] [--output reports/predictions.csv]
+          Without --data it scores paths.inference_data.
           Only load trusted joblib artifacts. Unseen categories follow the notebook:
           their dummy columns are discarded when aligning the saved feature design.
 """
@@ -75,7 +76,7 @@ def infer(bundle: Mapping[str, Any], frame: pd.DataFrame) -> pd.DataFrame:
 
 def run(
     config_path: Path,
-    data_path: Path,
+    data_path: Path | None = None,
     root: Path = PROJECT_ROOT,
     model_path: Path | None = None,
     output_path: Path | None = None,
@@ -85,10 +86,11 @@ def run(
     Only load trusted joblib artifacts.
 
     Args:
-        config_path: YAML settings file (``paths.model``, ``paths.predictions``).
-        data_path: CSV of new records with every predictor column.
+        config_path: YAML settings file (``paths.model_artifact``,
+            ``paths.inference_data``, ``paths.predictions``).
+        data_path: Optional CSV of new records overriding ``paths.inference_data``.
         root: Folder that the relative paths in the config resolve against.
-        model_path: Optional model file overriding ``paths.model``.
+        model_path: Optional model file overriding ``paths.model_artifact``.
         output_path: Optional CSV overriding ``paths.predictions``.
 
     Returns:
@@ -100,9 +102,11 @@ def run(
             an input, or inference fails (see :func:`infer`).
     """
     cfg = load_config(config_path)
-    require_settings(cfg, ([] if model_path else ["paths.model"])
+    require_settings(cfg, ([] if model_path else ["paths.model_artifact"])
+                     + ([] if data_path else ["paths.inference_data"])
                      + ([] if output_path else ["paths.predictions"]))
-    model_path = model_path or root / cfg["paths"]["model"]
+    model_path = model_path or root / cfg["paths"]["model_artifact"]
+    data_path = data_path or root / cfg["paths"]["inference_data"]
     output_path = output_path or root / cfg["paths"]["predictions"]
     check_output_paths([output_path], [data_path, model_path, config_path])
     result = infer(load_model(model_path), load_data(data_path))
@@ -114,7 +118,7 @@ def run(
 def main(argv: Sequence[str] | None = None) -> pd.DataFrame:
     """Predict every row of an input CSV from the command line.
 
-    Run: ``python -m src.infer --data new_records.csv [--model ...] [--output ...]``.
+    Run: ``python -m src.infer [--data new_records.csv] [--model ...] [--output ...]``.
 
     Args:
         argv: Command line arguments; ``None`` reads them from ``sys.argv``.
@@ -129,7 +133,7 @@ def main(argv: Sequence[str] | None = None) -> pd.DataFrame:
     parser = argparse.ArgumentParser(description=main.__doc__)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
     parser.add_argument("--root", type=Path, default=PROJECT_ROOT, help="Base folder for config paths")
-    parser.add_argument("--data", type=Path, required=True, help="CSV of new predictor rows")
+    parser.add_argument("--data", type=Path, help="Override the configured CSV of new predictor rows")
     parser.add_argument("--model", type=Path, help="Override the configured model path")
     parser.add_argument("--output", type=Path, help="Override the prediction CSV path")
     args = parser.parse_args(argv)

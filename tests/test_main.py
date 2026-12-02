@@ -10,7 +10,7 @@ from src.main import main
 
 
 def _write_pipeline_inputs(tmp_path: Path, threshold: float) -> Path:
-    """Write a small raw CSV and a config gated on mae; return the config path."""
+    """Write small raw and inference CSVs and a config gated on mae; return the config path."""
     rows = 80
     frame = pd.DataFrame({
         'age': range(20, 20 + rows), 'sex': ['female', 'male'] * 40,
@@ -24,8 +24,10 @@ def _write_pipeline_inputs(tmp_path: Path, threshold: float) -> Path:
     })
     raw = tmp_path / 'raw.csv'
     frame.to_csv(raw, index=False)
+    frame.drop(columns='charges').head(5).to_csv(tmp_path / 'new.csv', index=False)
     cfg = {'paths': {'raw_data': 'raw.csv', 'processed_data': 'out/clean.csv',
-                     'model': 'out/model.joblib', 'predictions': 'out/predictions.csv'},
+                     'model_artifact': 'out/model.joblib', 'inference_data': 'new.csv',
+                     'predictions': 'out/predictions.csv'},
            'data': {'required_columns': list(frame.columns), 'target': 'charges',
                     'numeric': ['age', 'bmi', 'children'], 'categorical': ['sex', 'smoker', 'region']},
            'validation': {'expected_rows': rows}, 'variables': {'seed': 47},
@@ -47,7 +49,7 @@ def test_main_runs_pipeline(tmp_path: Path, caplog):
     assert 'Similar-customers baseline on the same rows' in caplog.text
     assert (tmp_path / 'out/model.joblib').is_file()
     assert len(pd.read_csv(tmp_path / 'out/clean.csv')) == 80
-    assert len(pd.read_csv(tmp_path / 'out/predictions.csv')) == 8
+    assert len(pd.read_csv(tmp_path / 'out/predictions.csv')) == 5  # the new records, not the reserved sample
 
 
 def test_main_stops_when_quality_gate_fails(tmp_path: Path, caplog):
@@ -114,7 +116,7 @@ def test_main_warns_when_training_does_not_optimise_the_gate_metric(tmp_path: Pa
 def test_main_configures_logging_from_config_and_appends_each_run(tmp_path: Path):
     """main.py applies config.yaml's logging; two runs append to one file with every module's messages."""
     config = _write_pipeline_inputs(tmp_path, threshold=1e9)
-    _edit_config(config, lambda cfg: cfg.update(logging={'level': 'INFO', 'log_file': 'logs/pipeline.log'}))
+    _edit_config(config, lambda cfg: cfg['paths'].update(log_file='logs/pipeline.log'))
     for _ in range(2):
         main(['--root', str(tmp_path), '--config', str(config)])
     text = (tmp_path / 'logs' / 'pipeline.log').read_text(encoding='utf-8')
@@ -133,7 +135,7 @@ def test_failed_quality_gate_saves_no_model(tmp_path: Path, caplog):
     assert exc.value.code == 1
     assert 'Quality gate failed' in caplog.text
     assert not (tmp_path / 'out' / 'model.joblib').exists()
-    assert (tmp_path / 'out' / 'predictions.csv').exists()  # evaluation output is kept for diagnosis
+    assert not (tmp_path / 'out' / 'predictions.csv').exists()  # a rejected model scores no new records
 
 
 def test_failed_quality_gate_keeps_the_previously_approved_model(tmp_path: Path):
@@ -148,3 +150,19 @@ def test_failed_quality_gate_keeps_the_previously_approved_model(tmp_path: Path)
     with pytest.raises(SystemExit):
         main(['--root', str(tmp_path), '--config', str(config)])
     assert model.read_bytes() == approved
+
+
+@pytest.mark.parametrize('break_data, message', [
+    (lambda path: path.unlink(), 'new.csv'),
+    (lambda path: path.write_text('prediction\n1.0\n', encoding='utf-8'), 'Missing required predictors'),
+])
+def test_unusable_inference_data_stops_before_anything_is_saved(tmp_path: Path, caplog, break_data, message):
+    """Missing or wrong inference data names the problem and saves neither model nor predictions."""
+    config = _write_pipeline_inputs(tmp_path, threshold=1e9)
+    break_data(tmp_path / 'new.csv')
+    with pytest.raises(SystemExit) as exc:
+        main(['--root', str(tmp_path), '--config', str(config)])
+    assert exc.value.code == 1
+    assert message in caplog.text
+    assert not (tmp_path / 'out' / 'model.joblib').exists()
+    assert not (tmp_path / 'out' / 'predictions.csv').exists()

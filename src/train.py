@@ -407,9 +407,9 @@ def run(config_path: Path = DEFAULT_CONFIG_PATH, root: Path = PROJECT_ROOT) -> T
             not reproduce the fitted model.
     """
     cfg = load_config(Path(config_path))
-    require_settings(cfg, [*COLUMN_SETTINGS, *TRAINING_SETTINGS, "paths.processed_data", "paths.model"])
+    require_settings(cfg, [*COLUMN_SETTINGS, *TRAINING_SETTINGS, "paths.processed_data", "paths.model_artifact"])
     processed_path = root / cfg["paths"]["processed_data"]
-    model_path = root / cfg["paths"]["model"]
+    model_path = root / cfg["paths"]["model_artifact"]
     data_cfg = cfg["data"]
 
     clean = pd.read_csv(processed_path)

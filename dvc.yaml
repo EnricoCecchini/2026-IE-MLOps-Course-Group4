@@ -6,16 +6,20 @@
 #           dvc.lock is not updated. Only a run that passes the gate is recorded.
 
 stages:
-  train:
+  pipeline:
     cmd: python -m src.main
     deps:
       - data/raw/insurance.csv
+      - data/inference/inference.csv
       - src
       - config.yaml
       - requirements.txt
     outs:
-      - data/processed/processed.csv
-      - data/inference/predictions.csv
+      - data/processed/processed.csv:
+          cache: false
+      - reports/predictions.csv:
+          cache: false
       # persist: DVC deletes outputs before a run, but a failed gate must leave the approved model alone
       - models/model.joblib:
+          cache: true
           persist: true

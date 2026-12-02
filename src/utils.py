@@ -49,7 +49,7 @@ def run_command(action: Callable[[], T], config_path: Path, root: Path, logger: 
     Args:
         action: Zero-argument callable doing the work, e.g. ``lambda: run(path)``.
         config_path: YAML settings file whose ``logging`` section is applied.
-        root: Folder that a relative ``logging.log_file`` resolves against.
+        root: Folder that a relative ``paths.log_file`` resolves against.
         logger: Logger of the calling module.
 
     Returns:
