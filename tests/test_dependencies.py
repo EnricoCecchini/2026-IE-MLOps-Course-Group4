@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-LOCAL_MODULES = {"src", "conftest"}
+LOCAL_MODULES = {"src", "scripts", "conftest"}
 
 
 def normalise(name: str) -> str:
