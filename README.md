@@ -67,16 +67,17 @@ python -m src.main --data "C:\path\to\insurance.csv"   # or any local copy
 The command cleans and validates the data, trains a linear model that minimises absolute error
 (median regression, `model.objective` in `config.yaml`), and scores the
 final model in memory on the reserved sample (10% of rows, never used for fitting). It writes
-the cleaned CSV and the reserved-sample predictions, then applies the **quality gate**
-(`quality_gate` in `config.yaml`). **The model bundle is saved only if the gate passes:** if the
+the cleaned CSV, then applies the **quality gate** (`quality_gate` in `config.yaml`). **Only if the
+gate passes** does it score the new records in `paths.inference_data`, save the model bundle and
+write the predictions to `paths.predictions` (`reports/predictions.csv`): if the
 reserved-sample MAE is above the threshold, it logs `Quality gate failed`, exits with code 1 and
-writes no model, so `paths.model` keeps the last approved model (if any). With the current
+writes no model or predictions, so `paths.model_artifact` keeps the last approved model (if any). With the current
 threshold (0.90 × the measured baseline MAE, see [Goal and success metrics](#goal-and-success-metrics))
 the current model **fails the gate**; this is the expected, honest result until a better
 model is trained.
 
-Predictions from this command are held-out evaluation predictions. For new records use
-`python -m src.infer --data <new-records.csv>`. Each step can also run on its own:
+To score new records with the saved model, without training, use `python -m src.infer`; it reads
+`paths.inference_data` unless you pass `--data <new-records.csv>`. Each step can also run on its own:
 `python -m src.load_data`, `src.clean_data`, `src.validate`, `src.train`, `src.baseline` and
 `python -m src.evaluate --data <held-out.csv>`. Raw data and generated outputs remain untracked.
 Every command logs to the console and appends to `logs/pipeline.log` (never overwrites it).
