@@ -18,6 +18,7 @@ One entry per release tag, newest first. Versions follow `vMAJOR.MINOR.PATCH`. N
 
 - Trains on absolute error, the metric the business case judges
 - `sex` is no longer used
+- The saved model holds only rounded coefficients, so Windows and Linux write the same file
 
 ### Known limitations
 

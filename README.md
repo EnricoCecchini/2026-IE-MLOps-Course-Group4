@@ -132,7 +132,7 @@ what training did.
 
 `.github/workflows/ci.yml` runs on every pull request to `dev` and `main` (and on pushes to them). `lint` runs
 flake8 and a secret scan; `test-and-build` pulls the data from DagsHub, runs the pipeline with its quality
-gate and runs the tests (95% branch coverage). The run keeps its log, predictions, coverage and `dvc.lock` as
+gate, fails if the run does not reproduce the committed `dvc.lock`, and runs the tests (95% branch coverage). The run keeps its log, predictions, coverage and `dvc.lock` as
 the `pipeline-evidence` artifact, never the model. CI needs `DAGSHUB_USER` as a repository
 variable and `DAGSHUB_TOKEN` as a repository secret; branch protection should require both jobs.
 
@@ -161,7 +161,7 @@ locally, it replaces `models/model.joblib`); the image is built, smoke tested, p
 
 | | |
 | --- | --- |
-| **Model** | `insurance-cost-model` (MLflow on DagsHub): median regression (statsmodels `QuantReg`, `model.objective: absolute_error`) with a BMI ≥ 30 flag and smoker interactions with age, BMI and that flag |
+| **Model** | `insurance-cost-model` (MLflow on DagsHub): median regression (statsmodels `QuantReg`, `model.objective: absolute_error`) with a BMI ≥ 30 flag and smoker interactions with age, BMI and that flag. Saved coefficients are rounded to cents, so every operating system writes the same file |
 | **Intended use** | Estimate a prospect's yearly medical charges, to help the sales team choose insurance plans. A person makes the final decision |
 | **Not for** | Deciding whether to insure someone, medical decisions, or people outside the training ranges (age 18–64, BMI 15.96–53.13, 0–5 children, the four regions in the data) |
 | **Inputs and output** | `age`, `bmi`, `children`, `smoker`, `region`; one yearly `charges` estimate. `sex` is not used |
