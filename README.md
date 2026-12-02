@@ -136,6 +136,11 @@ gate and runs the tests (95% branch coverage). The run keeps its log, prediction
 the `pipeline-evidence` artifact, never the model. CI needs `DAGSHUB_USER` as a repository
 variable and `DAGSHUB_TOKEN` as a repository secret; branch protection should require both jobs.
 
+`.github/workflows/deploy.yml` is the release workflow and is **not usable yet**: it needs the API, `Dockerfile` and
+`scripts/smoke_test.py`. `release-guard.yml` lets it ship only `vMAJOR.MINOR.PATCH` tags that are on `main`, and
+`python -m scripts.fetch_prod_model` downloads the model `prod` points to, using the same `DAGSHUB_USER` and
+`DAGSHUB_TOKEN`. Run locally, that command replaces `models/model.joblib`.
+
 ## 1. Business case
 
 ### Context
