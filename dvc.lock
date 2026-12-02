@@ -13,8 +13,8 @@ stages:
       size: 55628
     - path: requirements.txt
       hash: md5
-      md5: 1dd4a2ede45c3ee1210266a29beeadbb
-      size: 916
+      md5: 38bdc401ee96e89427a8f3b315fefb58
+      size: 966
     - path: src
       hash: md5
       md5: 2ab784efb0dd34f8e538633cfe117844.dir
