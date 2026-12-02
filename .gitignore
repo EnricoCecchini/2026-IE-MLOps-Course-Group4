@@ -29,10 +29,8 @@ htmlcov/
 
 # Data: never in Git by default (it may hold personal or confidential information)
 data/**
-!data/
-!data/raw/
-!data/processed/
-!data/inference/
+# Keep this form: DVC does not find pointers in folders re-included one by one (tests/test_dvc.py)
+!data/**/
 !data/**/.gitkeep
 !data/**/README.md
 # DVC pointer files are committed; the data they describe lives on DagsHub

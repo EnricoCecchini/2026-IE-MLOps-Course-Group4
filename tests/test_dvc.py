@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import yaml
+from dvc.repo import Repo
 
 from src.config import DEFAULT_CONFIG_PATH, load_config
 from src.utils import write_csv
@@ -62,3 +63,11 @@ def test_csv_outputs_have_the_same_bytes_on_every_operating_system(tmp_path, raw
     path = tmp_path / "out.csv"
     write_csv(raw_frame, path)
     assert b"\r" not in path.read_bytes()
+
+
+def test_dvc_finds_the_raw_data_pointer_without_naming_it():
+    """Plain dvc push/pull cover the raw data: DVC must discover its pointer despite .gitignore."""
+    raw = load_config(DEFAULT_CONFIG_PATH)["paths"]["raw_data"]
+    with Repo(str(ROOT)) as repo:
+        tracked = {Path(out.fspath).resolve() for stage in repo.index.stages for out in stage.outs}
+    assert (ROOT / raw).resolve() in tracked
