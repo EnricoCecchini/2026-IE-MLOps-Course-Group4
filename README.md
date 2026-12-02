@@ -116,8 +116,8 @@ what training did.
 `.github/workflows/ci.yml` runs on every pull request to `dev` and `main` (and on pushes to them). `lint` runs
 flake8 and a secret scan; `test-and-build` pulls the data from DagsHub, runs the pipeline with its quality
 gate and runs the tests (95% branch coverage). The run keeps its log, predictions, coverage and `dvc.lock` as
-the `pipeline-evidence` artifact, never the model. CI needs the repository variable `DAGSHUB_USER` and the
-secret `DAGSHUB_TOKEN`; branch protection should require both jobs.
+the `pipeline-evidence` artifact, never the model. CI needs `DAGSHUB_USER` as a repository
+variable and `DAGSHUB_TOKEN` as a repository secret; branch protection should require both jobs.
 
 ## 1. Business case
 
