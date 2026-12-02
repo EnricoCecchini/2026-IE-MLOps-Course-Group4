@@ -161,7 +161,8 @@ def test_registered_model_is_readable_through_the_alias_a_person_sets(
     """Once a person points prod at a version, the registry gives back the exact saved model."""
     run_main(project, tracking_cfg)
     mlflow.MlflowClient().set_registered_model_alias("test-model", "prod", "1")
-    assert str(resolve_model(tracking_cfg).version) == "1"
-    path = download_model(tracking_cfg, tmp_path / "download")
+    version = resolve_model(tracking_cfg)
+    assert str(version.version) == "1"
+    path = download_model(tracking_cfg, version, tmp_path / "download")
     assert path.read_bytes() == (tmp_path / "models" / "model.joblib").read_bytes()
     assert load_model(path)["target"] == "charges"

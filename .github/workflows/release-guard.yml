@@ -1,0 +1,40 @@
+# release-guard.yml  [Release guard: only a version tag on main may be shipped]
+# -------------------------------------------------------------------
+# Called by deploy.yml, before CI and the image build
+# Fails     if the tag is not vMAJOR.MINOR.PATCH or its commit is not on main
+
+name: release-guard
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to check, e.g. v3.0.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+      - name: The tag is a version and its commit is on main
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag '$TAG' is not vMAJOR.MINOR.PATCH, e.g. v3.0.0"
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "::error::Release tag $TAG is not on main: merge to main first, then tag that commit"
+            exit 1
+          fi
