@@ -46,8 +46,8 @@ jobs:
         run: |
           flake8
           flake8 --isolated --max-line-length=120 --extend-ignore=E203 src tests
-      - name: Secret scan (DVC pointers hold an MD5, not a secret)
-        run: git ls-files -z | xargs -0 detect-secrets-hook --exclude-files '\.dvc$'
+      - name: Secret scan (DVC pointers and conda-lock.yml hold package checksums, not secrets)
+        run: git ls-files -z | xargs -0 detect-secrets-hook --exclude-files '\.dvc$' --exclude-files '^conda-lock\.yml$'
 
   test-and-build:
     runs-on: ubuntu-latest
@@ -85,8 +85,9 @@ jobs:
         run: git diff --exit-code -- dvc.lock
       - name: Tests with branch coverage
         run: pytest --cov=src --cov-branch --cov-report=xml --cov-report=term --cov-fail-under=95
+      # The Dockerfile imports src/api.py, so the image is built once the API exists
       - name: Build the serving image
-        if: hashFiles('Dockerfile') != ''
+        if: hashFiles('Dockerfile') != '' && hashFiles('src/api.py') != ''
         run: docker build -t api .
       - name: Report the quality gate
         if: always()
