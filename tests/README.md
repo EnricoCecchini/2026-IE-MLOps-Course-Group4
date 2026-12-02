@@ -2,7 +2,7 @@
 
 - **Purpose:** prove each module does its one job, every time code changes
 - **Convention:** one test file per module: `src/clean_data.py` -> `tests/test_clean_data.py`
-- **Run:** `pytest` from the repo root. Stage 2 runs it automatically on every Pull Request
+- **Run:** `pytest` from the repo root. `.github/workflows/ci.yml` runs it on every pull request
 - **Integration:** the stage test files end with an `integration: <module> -> <next module>` section
   that feeds the module's real output into the next pipeline stage
   (utils -> load_data / infer, load_data -> clean_data, clean_data -> validate, validate -> train,

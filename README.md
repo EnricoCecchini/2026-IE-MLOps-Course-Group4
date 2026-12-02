@@ -111,6 +111,14 @@ what training did.
 
 > The insurance company should invest in an MLOps cost-prediction solution to reduce operational costs and improve accuracy over manual historical comparisons.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request to `dev` and `main` (and on pushes to them). `lint` runs
+flake8 and a secret scan; `test-and-build` pulls the data from DagsHub, runs the pipeline with its quality
+gate and runs the tests (95% branch coverage). The run keeps its log, predictions, coverage and `dvc.lock` as
+the `pipeline-evidence` artifact, never the model. CI needs the repository variable `DAGSHUB_USER` and the
+secret `DAGSHUB_TOKEN`; branch protection should require both jobs.
+
 ## 1. Business case
 
 ### Context
