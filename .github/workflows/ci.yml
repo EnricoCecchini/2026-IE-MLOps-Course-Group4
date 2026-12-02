@@ -81,6 +81,8 @@ jobs:
           dvc pull
       - name: Run the pipeline and its quality gate
         run: dvc repro --force
+      - name: The run reproduces the committed dvc.lock
+        run: git diff --exit-code -- dvc.lock
       - name: Tests with branch coverage
         run: pytest --cov=src --cov-branch --cov-report=xml --cov-report=term --cov-fail-under=95
       - name: Build the serving image
