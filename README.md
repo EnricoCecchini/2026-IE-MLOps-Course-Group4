@@ -136,10 +136,52 @@ gate and runs the tests (95% branch coverage). The run keeps its log, prediction
 the `pipeline-evidence` artifact, never the model. CI needs `DAGSHUB_USER` as a repository
 variable and `DAGSHUB_TOKEN` as a repository secret; branch protection should require both jobs.
 
-`.github/workflows/deploy.yml` is the release workflow and is **not usable yet**: it needs the API, `Dockerfile` and
-`scripts/smoke_test.py`. `release-guard.yml` lets it ship only `vMAJOR.MINOR.PATCH` tags that are on `main`, and
-`python -m scripts.fetch_prod_model` downloads the model `prod` points to, using the same `DAGSHUB_USER` and
-`DAGSHUB_TOKEN`. Run locally, that command replaces `models/model.joblib`.
+## Releases and rollback
+
+**Not usable yet:** `.github/workflows/deploy.yml` still needs the API, `Dockerfile` and `scripts/smoke_test.py`, plus
+the repository secret `RENDER_DEPLOY_HOOK_URL` and variable `RENDER_SERVICE_URL`. No release has been published.
+
+**Release.** A person decides what ships and when; the workflow does the rest:
+
+1. Move the MLflow alias `prod` on DagsHub to the reviewed version (not one marked `-dirty`).
+2. Merge `dev` into `main` through a pull request, and add the version to [CHANGELOG.md](CHANGELOG.md) in it.
+3. Publish a GitHub Release from `main` with a tag such as `v1.0.0`.
+
+`release-guard.yml` accepts only `vMAJOR.MINOR.PATCH` tags that are on `main`. CI then runs on the tag;
+`python -m scripts.fetch_prod_model` downloads the model `prod` points to (with `DAGSHUB_USER` and `DAGSHUB_TOKEN`; run
+locally, it replaces `models/model.joblib`); the image is built, smoke tested, pushed and deployed.
+
+**Rollback** to an older tag, for example `v1.0.0`:
+
+1. In GitHub, open Actions > "CD - Deploy to Render" > Run workflow, and enter the tag.
+2. The workflow redeploys that tag's existing image, so code and model go back together, and smoke tests it.
+3. Move `prod` back to that image's model version on DagsHub, so the next release does not ship the bad model again.
+
+## Model card
+
+| | |
+| --- | --- |
+| **Model** | `insurance-cost-model` (MLflow on DagsHub): median regression (statsmodels `QuantReg`, `model.objective: absolute_error`) with a BMI ≥ 30 flag and smoker interactions with age, BMI and that flag |
+| **Intended use** | Estimate a prospect's yearly medical charges, to help the sales team choose insurance plans. A person makes the final decision |
+| **Not for** | Deciding whether to insure someone, medical decisions, or people outside the training ranges (age 18–64, BMI 15.96–53.13, 0–5 children, the four regions in the data) |
+| **Inputs and output** | `age`, `bmi`, `children`, `smoker`, `region`; one yearly `charges` estimate. `sex` is not used |
+| **Data** | 1,338 rows from Kaggle: 1,204 for development and 134 reserved for the gate (seed 47). Licence, and whether the data is simulated, are to be confirmed |
+
+Metrics on the 134 reserved customers (no model trains on them):
+
+| Metric | Model | Similar-customers baseline | Required |
+| --- | --- | --- | --- |
+| `mae` (quality gate) | **1,501.5** | 2,423.5 | 2,181.2 or lower: passes |
+| `underestimation_rate` (business KPI) | 53.0% | **26.1%** | 20.9% or lower: **missed** |
+| `rmse` | **3,658.6** | 3,854.4 | none |
+| `r2` | **0.923** | 0.914 | none |
+
+- **Limitations:** it underestimates about half of customers, by design of a median model; whether to judge the KPI in
+  the gate is an open team decision. The data is small, has one historical source, and errors per customer group have
+  not been measured. Units of `charges` are as in the dataset.
+- **Ethics and personal data:** inputs include health data (`bmi`, `smoker`). A legal basis and an impact assessment are
+  needed before real use (see [Personal data](#personal-data)). `region` is under review.
+- **Monitoring:** not implemented yet. Real charges are known only about a year after a quote.
 
 ## 1. Business case
 
