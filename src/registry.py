@@ -62,16 +62,26 @@ def resolve_model(cfg: Mapping[str, Any]) -> ModelVersion:
         ConnectionError: If MLflow cannot be read or the alias does not exist.
     """
     require_settings(cfg, REGISTRY_SETTINGS)
-    tracking = cfg["tracking"]
+    name, alias = cfg["tracking"]["registered_model"], cfg["tracking"]["alias"]
     with mlflow_connection(cfg):
-        return mlflow.MlflowClient().get_model_version_by_alias(tracking["registered_model"], tracking["alias"])
+        try:
+            return mlflow.MlflowClient().get_model_version_by_alias(name, alias)
+        except MlflowException as exc:
+            raise ConnectionError(
+                f"Could not read alias {alias!r} of model {name!r} at {cfg['tracking']['uri']}: {exc}. A person "
+                "must set the alias on a registered version, and the MLflow credentials must be valid"
+            ) from exc
 
 
-def download_model(cfg: Mapping[str, Any], folder: Path) -> Path:
-    """Download the model file of the version the configured alias points to.
+def download_model(cfg: Mapping[str, Any], version: ModelVersion, folder: Path) -> Path:
+    """Download the model file of one registered version.
+
+    The version is passed in, not looked up again, so moving the alias meanwhile
+    cannot change which model is downloaded.
 
     Args:
         cfg: Loaded configuration, as for :func:`resolve_model`.
+        version: Registered version from :func:`resolve_model`.
         folder: Destination folder, created if missing.
 
     Returns:
@@ -79,9 +89,9 @@ def download_model(cfg: Mapping[str, Any], folder: Path) -> Path:
 
     Raises:
         ValueError: If a setting is missing.
-        ConnectionError: If the alias does not exist or the download fails.
+        ConnectionError: If the download fails.
     """
-    version = resolve_model(cfg)
+    require_settings(cfg, REGISTRY_SETTINGS)
     uri = f"runs:/{version.run_id}/{MODEL_FOLDER}/{Path(cfg['paths']['model_artifact']).name}"
     with mlflow_connection(cfg):
         path = Path(mlflow.artifacts.download_artifacts(artifact_uri=uri, dst_path=str(folder)))
