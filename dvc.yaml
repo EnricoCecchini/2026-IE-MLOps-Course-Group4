@@ -1,0 +1,21 @@
+# dvc.yaml  [Pipeline: dvc repro runs main.py when the data, code or settings change]
+# -------------------------------------------------------------------
+# Run       dvc repro   (with the project environment active, so `python` is the right one)
+# Paths     must match `paths` in config.yaml; tests/test_dvc.py fails if they drift apart
+# Gate      main.py exits with code 1 when the quality gate fails: dvc repro then fails too, and
+#           dvc.lock is not updated. Only a run that passes the gate is recorded.
+
+stages:
+  train:
+    cmd: python -m src.main
+    deps:
+      - data/raw/insurance.csv
+      - src
+      - config.yaml
+      - requirements.txt
+    outs:
+      - data/processed/processed.csv
+      - data/inference/predictions.csv
+      # persist: DVC deletes outputs before a run, but a failed gate must leave the approved model alone
+      - models/model.joblib:
+          persist: true

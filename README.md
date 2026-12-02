@@ -85,6 +85,11 @@ command), with the level, file and format from the `logging` section of `config.
 module gets its logger with `logging.getLogger(__name__)`, so its messages share those settings
 and are tagged with the module name. The log file is git-ignored.
 
+`dvc repro` runs the same command through DVC (`dvc.yaml`): it reruns only when the raw data, `src/`,
+`config.yaml` or `requirements.txt` change, and records the result in `dvc.lock`. If the quality gate
+fails, `dvc repro` fails too and `dvc.lock` is not updated. Run it with the project environment active.
+The raw data is tracked by `data/raw/insurance.csv.dvc`; the CSV itself never goes to Git.
+
 `src/features.py` defines the shared feature recipe. Training selects the categorical
 reference levels on the training split, fits median imputation on the appropriate fit
 data, and saves the fitted recipe with the model, so inference repeats exactly
