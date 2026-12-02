@@ -8,7 +8,7 @@ Run every command from the repository root.
 1. **Clone the repository**
 
    ```bash
-   git clone https://github.com/tito-canto/2026-IE-MLOps-Course-Group4.git
+   git clone https://github.com/EnricoCecchini/2026-IE-MLOps-Course-Group4.git
    cd 2026-IE-MLOps-Course-Group4
    ```
 
@@ -42,12 +42,23 @@ Run every command from the repository root.
    git config user.email "the-email-on-your-github-account"
    ```
 
-4. **Add the data.** Download `insurance.csv` from
-   [Kaggle](https://www.kaggle.com/datasets/mosapabdelghany/medical-insurance-cost-dataset)
-   and save it as `data/raw/insurance.csv`. The `data/` folders are git-ignored, so the file
-   is never committed. You can also keep it elsewhere and pass `--data` (see below).
+4. **Get the data with DVC.** The raw data and the approved model are stored on DagsHub; Git holds only
+   their pointers. Set your own DagsHub username and
+   [access token](https://dagshub.com/user/settings/tokens) once (they go to `.dvc/config.local`, which
+   Git ignores; never commit them), then pull. You need access to the DagsHub repository in `.dvc/config`.
 
-5. **Secrets.** None are needed yet. `.env.example` lists the names that later stages will
+   ```bash
+   dvc remote modify --local dagshub auth basic
+   dvc remote modify --local dagshub user YOUR_USERNAME
+   dvc remote modify --local dagshub password YOUR_TOKEN
+   dvc pull
+   ```
+
+   `dvc pull` restores `data/raw/insurance.csv` and `models/model.joblib`; `dvc repro` recreates the
+   other outputs. The dataset's original source is
+   [Kaggle](https://www.kaggle.com/datasets/mosapabdelghany/medical-insurance-cost-dataset).
+
+5. **Secrets.** Only the DagsHub token above is needed for now. `.env.example` lists the names that later stages will
    need; copy it to `.env` and fill in values only when a stage asks for them. Never commit `.env`.
 
 6. **Check the setup.** Both commands should finish without errors:
@@ -82,24 +93,16 @@ To score new records with the saved model, without training, use `python -m src.
 `python -m src.evaluate --data <held-out.csv>`. Raw data and generated outputs remain untracked.
 Every command logs to the console and appends to `logs/pipeline.log` (never overwrites it).
 Logging is set up once by `src/logging.py`, called from `main.py` (and from each stage's own
-command), with the level, file and format from the `logging` section of `config.yaml`; every
+command), with the file from `paths.log_file` and the level and format from the `logging` section of
+`config.yaml`; every
 module gets its logger with `logging.getLogger(__name__)`, so its messages share those settings
 and are tagged with the module name. The log file is git-ignored.
 
 `dvc repro` runs the same command through DVC (`dvc.yaml`): it reruns only when the raw data, `src/`,
 `config.yaml` or `requirements.txt` change, and records the result in `dvc.lock`. If the quality gate
 fails, `dvc repro` fails too and `dvc.lock` is not updated. Run it with the project environment active.
-The raw data is tracked by `data/raw/insurance.csv.dvc`; the CSV itself never goes to Git.
-
-The DVC remote `dagshub` stores the data (`.dvc/config`). To use it, set your own DagsHub username and
-access token once; they go to `.dvc/config.local`, which Git ignores:
-
-```bash
-dvc remote modify --local dagshub auth basic
-dvc remote modify --local dagshub user YOUR_USERNAME
-dvc remote modify --local dagshub password YOUR_TOKEN
-dvc pull
-```
+The raw data is tracked by `data/raw/insurance.csv.dvc`; the CSV itself never goes to Git. After a run
+that changes the data or the model, commit `dvc.lock` and the pointers, and run `dvc push`.
 
 `src/features.py` defines the shared feature recipe. Training selects the categorical
 reference levels on the training split, fits median imputation on the appropriate fit
