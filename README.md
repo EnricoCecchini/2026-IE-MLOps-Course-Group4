@@ -90,6 +90,16 @@ and are tagged with the module name. The log file is git-ignored.
 fails, `dvc repro` fails too and `dvc.lock` is not updated. Run it with the project environment active.
 The raw data is tracked by `data/raw/insurance.csv.dvc`; the CSV itself never goes to Git.
 
+The DVC remote `dagshub` stores the data (`.dvc/config`). To use it, set your own DagsHub username and
+access token once; they go to `.dvc/config.local`, which Git ignores:
+
+```bash
+dvc remote modify --local dagshub auth basic
+dvc remote modify --local dagshub user YOUR_USERNAME
+dvc remote modify --local dagshub password YOUR_TOKEN
+dvc pull
+```
+
 `src/features.py` defines the shared feature recipe. Training selects the categorical
 reference levels on the training split, fits median imputation on the appropriate fit
 data, and saves the fitted recipe with the model, so inference repeats exactly
