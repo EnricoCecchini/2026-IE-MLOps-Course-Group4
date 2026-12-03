@@ -1,0 +1,34 @@
+# .dockerignore  [Allow-list: the build context holds only what the Dockerfile copies]
+# -------------------------------------------------------------------
+# Everything is excluded first; the "!" lines add back the few files the image needs.
+# A new file reaches the image only if it is added here, so data, secrets and notebooks never leak in.
+*
+
+# Never in the image, even if an allow line below were widened (listed so a reviewer sees them)
+.git
+.env
+.venv
+data
+notebooks
+tests
+logs
+reports
+**/__pycache__
+
+# The locked environment, the settings and the promoted model
+!conda-lock.yml
+!config.yaml
+!models/model.joblib
+
+# The API and the modules it imports (evaluation, tracking and the pipeline runner stay out)
+!src/__init__.py
+!src/api.py
+!src/clean_data.py
+!src/config.py
+!src/features.py
+!src/infer.py
+!src/load_data.py
+!src/logging.py
+!src/train.py
+!src/utils.py
+!src/validate.py

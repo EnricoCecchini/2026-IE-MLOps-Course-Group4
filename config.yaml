@@ -17,17 +17,86 @@
 paths:
   raw_data: "data/raw/insurance.csv"
   processed_data: "data/processed/processed.csv"
-  predictions: "data/inference"
-  model: "models/model.joblib"
+  predictions: "reports/predictions.csv"
+  model_artifact: "models/model.joblib"
+  inference_data: "data/inference/inference.csv"  # unseen rows without the target; main.py writes the reserved sample here
+  log_file: "logs/pipeline.log"  # opened in append mode: each run adds to it
 data:
-  required_columns: ["age", "sex", "bmi", "children", "smoker", "region", "charges"]
-  feature: ["age", "sex", "bmi", "children", "smoker", "region"]
+  # sex is not used: it is a protected characteristic and adds only ~1% accuracy (README, "Personal data").
+  required_columns: ["age", "bmi", "children", "smoker", "region", "charges"]
+  feature: ["age", "bmi", "children", "smoker", "region"]
   target: "charges"
   numeric: ["age", "bmi", "children"]
-  categorical: ["sex", "smoker", "region"]
+  categorical: ["smoker", "region"]
+  integer: ["age", "children"]  # whole numbers only; the API rejects 40.5 years or 1.5 children
+# Features derived after encoding and imputation (src/features.py). A threshold adds a 0/1 flag named
+# <column>_ge_<edge>; an interaction adds the product of two encoded columns, named <a>_x_<b>.
+# bmi 30 is the WHO obesity edge the similar-customers baseline also uses.
+features:
+  thresholds:
+    bmi: 30
+  interactions:
+    - ["smoker_yes", "age"]
+    - ["smoker_yes", "bmi"]
+    - ["smoker_yes", "bmi_ge_30"]
 validation:
   expected_rows: 1338
+  # Business rules, checked by src/validate.py before training. Bounds are inclusive
+  # [min, max]; null leaves that side open. The Kaggle data spans age 18-64, bmi 15.96-53.13,
+  # children 0-5 and charges 1,121.87-63,770.43; the bounds below reject impossible values
+  # (typos, unit errors), not unusual but real customers.
+  ranges:
+    age: [18, 100]      # adults only: policies are sold to adults
+    bmi: [10, 70]       # outside this range is physiologically implausible
+    children: [0, 10]
+    charges: [0, null]  # a billed cost cannot be negative
+  # Quoted on purpose: YAML reads bare yes / no as true / false.
+  allowed_values:
+    smoker: ["yes", "no"]
+    region: ["northeast", "northwest", "southeast", "southwest"]
 variables:
   seed: 47
+# Data splits (src/train.py): first set aside `reserved_size` of all rows for the quality gate,
+# then split the rest into train and test, with `test_size` of it for testing.
+split:
+  reserved_size: 0.10
+  test_size: 0.25
+# The sales team's current method (src/baseline.py): estimate a customer as the mean charges of
+# past customers with the same smoker status, age band and BMI band. Band edges are ascending and
+# closed on the left: age [30, 40, 50] gives under 30, 30-39, 40-49, 50+; bmi uses the WHO bands.
+# Scored on the reserved sample every run; the quality gate threshold is 0.90 x its MAE.
+baseline:
+  group_by: ["smoker"]
+  bands:
+    age: [30, 40, 50]
+    bmi: [18.5, 25, 30]
 evaluation:
-  metrics: ["r2", "mae", "rmse"]
+  # underestimation_rate is the business KPI: share of customers whose actual charges exceed the estimate.
+  metrics: ["r2", "mae", "rmse", "underestimation_rate"]
+# Training objective: the loss the model minimises. It must match the quality-gate metric, so
+# training optimises what the business case judges: absolute_error (median regression) for mae,
+# squared_error (OLS) for rmse or r2. main.py warns if the two disagree.
+model:
+  objective: "absolute_error"
+# Go/no-go decision on the reserved sample. mae/rmse pass when value <= threshold,
+# r2 passes when value >= threshold.
+# The business case promises an MAE target and the model is trained to minimise absolute
+# error (model.objective), so training and the gate optimise the same thing. Threshold =
+# 0.90 * baseline_mae, where baseline_mae = 2423.5 is the similar-customers method on the same
+# reserved sample (see README, "Problem and baseline"). The current model scores ~1502 and
+# passes this gate.
+quality_gate:
+  metric: "mae"
+  threshold: 2181.2
+# Experiment tracking and model registry: MLflow hosted on DagsHub (src/tracking.py writes,
+# src/registry.py reads). Used only with MLFLOW_MODE=online; credentials are in .env, never here.
+tracking:
+  uri: "https://dagshub.com/EnricoCecchini/Insurance_Prediction.mlflow"
+  experiment: "insurance-cost"
+  registered_model: "insurance-cost-model"
+  alias: "prod"  # moved by a person on DagsHub after reviewing a version; no code moves it
+# Pipeline logging (src/logging.py, set up by main.py): messages at `level` and above go to the
+# console and to `paths.log_file`. Every module logs through logging.getLogger(__name__).
+logging:
+  level: "INFO"
+  format: "%(asctime)s %(levelname)s %(name)s: %(message)s"

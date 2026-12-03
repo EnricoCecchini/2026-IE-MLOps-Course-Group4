@@ -1,0 +1,12 @@
+# Shell hooks must keep LF line endings or sh fails on CRLF
+.githooks/* text eol=lf
+# DVC hashes file bytes: LF everywhere keeps dvc.lock identical on Windows, Linux and CI
+*.py text eol=lf
+*.yaml text eol=lf
+*.dvc text eol=lf
+dvc.lock text eol=lf
+requirements.txt text eol=lf
+# The image build runs these through a Linux shell, where a CR breaks commands
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+conda-lock.yml text eol=lf

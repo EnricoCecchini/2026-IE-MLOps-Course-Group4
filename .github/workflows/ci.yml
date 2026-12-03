@@ -1,0 +1,109 @@
+# ci.yml  [Continuous integration: every pull request is checked before it can merge]
+# -------------------------------------------------------------------
+# Jobs      lint, test-and-build. Branch protection requires these names: do not rename them
+# Secrets   DAGSHUB_TOKEN (secret) and DAGSHUB_USER (variable), for dvc pull
+# Never     deploys, registers or keeps a model: CI trains only to prove the code works
+
+name: ci
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+  workflow_call:  # deploy.yml re-runs full CI on the release tag
+    inputs:
+      ref:
+        description: Tag or commit to check; empty checks the commit that triggered the run
+        type: string
+        default: ""
+    secrets:
+      DAGSHUB_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  DVC_NO_ANALYTICS: "1"
+  MLFLOW_MODE: disabled  # CI never records runs or registers models
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: astral-sh/setup-uv@v10.4.1
+      - name: Install the lint tools at their pinned versions
+        run: |
+          uv venv --python "$(cat .python-version)" .venv
+          uv pip install -c requirements-dev.txt flake8 detect-secrets
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: flake8 (project settings, then the grader's command)
+        run: |
+          flake8
+          flake8 --isolated --max-line-length=120 --extend-ignore=E203 src tests
+      - name: Secret scan (DVC pointers and conda-lock.yml hold package checksums, not secrets)
+        run: git ls-files -z | xargs -0 detect-secrets-hook --exclude-files '\.dvc$' --exclude-files '^conda-lock\.yml$'
+
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements*.txt
+      # Replaced by conda-lock.yml once the environment is locked
+      - name: Install the pinned environment
+        run: |
+          uv venv --python "$(cat .python-version)" .venv
+          uv pip install -r requirements-dev.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Pull the data from DagsHub
+        env:
+          DAGSHUB_USER: ${{ vars.DAGSHUB_USER }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          if [ -z "$DAGSHUB_USER" ] || [ -z "$DAGSHUB_TOKEN" ]; then
+            echo "::error::Set the DAGSHUB_USER variable and the DAGSHUB_TOKEN secret in the repository settings"
+            exit 1
+          fi
+          dvc remote modify --local dagshub auth basic
+          dvc remote modify --local dagshub user "$DAGSHUB_USER"
+          dvc remote modify --local dagshub password "$DAGSHUB_TOKEN"
+          dvc pull
+      - name: Run the pipeline and its quality gate
+        run: dvc repro --force
+      - name: The run reproduces the committed dvc.lock
+        run: git diff --exit-code -- dvc.lock
+      - name: Tests with branch coverage
+        run: pytest --cov=src --cov-branch --cov-report=xml --cov-report=term --cov-fail-under=95
+      # The Dockerfile imports src/api.py, so the image is built once the API exists
+      - name: Build the serving image
+        if: hashFiles('Dockerfile') != '' && hashFiles('src/api.py') != ''
+        run: docker build -t api .
+      - name: Report the quality gate
+        if: always()
+        run: |
+          {
+            echo "## Quality gate"
+            grep -h "Quality gate" logs/pipeline.log | tail -n 1 || echo "The pipeline did not reach the quality gate"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the evidence (never the model)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-evidence
+          path: |
+            logs/pipeline.log
+            reports/predictions.csv
+            coverage.xml
+            dvc.lock
+          retention-days: 30

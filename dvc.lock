@@ -1,0 +1,39 @@
+schema: '2.0'
+stages:
+  pipeline:
+    cmd: python -m src.main
+    deps:
+    - path: config.yaml
+      hash: md5
+      md5: fbe1c104ec46f433d5022281aa8898cf
+      size: 5239
+    - path: data/raw/insurance.csv
+      hash: md5
+      md5: d5364d06246fb4bfa4cc7d1ee89ebd0d
+      size: 55628
+    - path: requirements.txt
+      hash: md5
+      md5: 38bdc401ee96e89427a8f3b315fefb58
+      size: 966
+    - path: src
+      hash: md5
+      md5: 1f21390e329adbb350f7ddc4a5e9beaa.dir
+      size: 120998
+      nfiles: 16
+    outs:
+    - path: data/inference/inference.csv
+      hash: md5
+      md5: fedadff7d015809e88ef0cc325ed49ce
+      size: 3263
+    - path: data/processed/processed.csv
+      hash: md5
+      md5: e3930fd2ddbc0704b1d59e0c67aaa081
+      size: 54351
+    - path: models/model.joblib
+      hash: md5
+      md5: fa584d3ff3d7ee81bfd7d9f0609f4994
+      size: 5590
+    - path: reports/predictions.csv
+      hash: md5
+      md5: c5ae0ab01ab216381e4324f88beb5c98
+      size: 1371
