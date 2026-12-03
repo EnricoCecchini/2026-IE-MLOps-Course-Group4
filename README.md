@@ -1,5 +1,8 @@
 # Insurance Cost Prediction
 
+**Business video:** [Why the business should pay for MLOps](https://drive.google.com/file/d/1R8KcBLQqG4Tm4OCwC55IevqStTEtP44C/view?usp=drive_link)
+(10 minutes at most: the stakeholder pain, the release path, risk, traceability, cost and a live demo).
+
 ## Setup
 
 You need [Git](https://git-scm.com/) and [Miniconda or Anaconda](https://docs.conda.io/en/latest/miniconda.html).
