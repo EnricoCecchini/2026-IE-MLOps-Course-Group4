@@ -2,6 +2,13 @@
 
 One entry per release tag, newest first. Versions follow `vMAJOR.MINOR.PATCH`.
 
+## v1.0.2 (2026-12-03)
+
+### Changed
+
+- Quality gate back to MAE 2,181.2 (0.90 x the sales team's method), the threshold the business case and README
+  justify; `config.yaml` and `dvc.lock` are again as in `v1.0.0`. The model and its predictions are unchanged
+
 ## v1.0.1 (2026-12-03)
 
 ### Changed
