@@ -196,8 +196,10 @@ rm lock-input.yml
 
 ## Releases and rollback
 
-**Not usable yet:** `.github/workflows/deploy.yml` still needs `scripts/smoke_test.py`, plus
-the repository secret `RENDER_DEPLOY_HOOK_URL` and variable `RENDER_SERVICE_URL`. No release has been published.
+**One-time setup.** A Render web service running the image `ghcr.io/<owner>/<repo>:<version>` (health check path
+`/health`; Render sets `PORT`), the repository secret `RENDER_DEPLOY_HOOK_URL` and the variable `RENDER_SERVICE_URL`.
+Render can pull the image only if the GitHub package is public or Render has a registry credential with
+`read:packages`.
 
 **Release.** A person decides what ships and when; the workflow does the rest:
 
