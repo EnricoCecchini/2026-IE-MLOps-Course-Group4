@@ -138,7 +138,8 @@ variable and `DAGSHUB_TOKEN` as a repository secret; branch protection should re
 
 ## Prediction API
 
-`src/api.py` serves the model in `models/model.joblib` (after `dvc pull` or `python -m src.main`):
+`src/api.py` serves the model `models/model.joblib` (after `dvc pull` or `python -m src.main`), or the one the MLflow
+alias `prod` points to when `MODEL_SOURCE=registry` (see below):
 
 ```bash
 uvicorn src.api:app --port 8000
@@ -161,27 +162,35 @@ predictor in `data.numeric` and `data.categorical`, the bounds of `validation.ra
 the field: an unknown field, a missing one, a number sent as text, `40.5` years, `NaN`, or `"north"` as region.
 Error answers do not repeat the values sent, and requests are never logged, because they are health data.
 
-`commit` and `model_version` come from the `GIT_COMMIT` and `MODEL_VERSION` variables, which the release workflow
-bakes into the image; run locally they read `local` and `unknown`. The model is loaded at startup: if it is missing, the
-service does not start.
+**Where the model comes from** is set by `MODEL_SOURCE`, and the model is loaded once, at startup:
+
+| `MODEL_SOURCE` | Model | `model_version` |
+| --- | --- | --- |
+| `local` (default) | `paths.model_artifact` | `MODEL_VERSION` if set, else `unknown` |
+| `registry` (the Docker image) | The version the alias `prod` points to on DagsHub, downloaded to a temporary folder | e.g. `insurance-cost-model:v1` |
+
+`registry` reads `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD` (the environment, or `.env` locally). If the
+model cannot be loaded (missing file, alias not set, DagsHub unreachable), the service does not start. `commit` comes from
+`GIT_COMMIT`, which the release workflow bakes into the image (`local` otherwise).
 
 ## Docker image
 
-The `Dockerfile` packages the prediction API (`src/api.py`), `config.yaml` and `models/model.joblib`, never the
-training code or data.
+The `Dockerfile` packages the prediction API (`src/api.py`) and `config.yaml`, never the model, training code or data.
+The container downloads the model `prod` points to when it starts (`MODEL_SOURCE=registry`), so moving `prod` and
+restarting the service changes the model without a new image.
 
 - **Environment:** installed from `conda-lock.yml` (linux-64, every package version and checksum fixed), then trimmed to
-  what the API imports; DVC, MLflow, tests and notebooks are left out.
-- **Files:** `.dockerignore` excludes everything, then adds back only the lock, the settings, the model and the modules
+  what the API imports (`mlflow-skinny` stays, to read the registry); DVC, tests and notebooks are left out.
+- **Files:** `.dockerignore` excludes everything, then adds back only the lock, the settings and the modules
   the API imports. `tests/test_docker.py` fails if the API imports a module that is not let in, or if the
   lock and `requirements*.txt` disagree.
 - **Runs** as a non-root user on `$PORT` (default 8000), with a health check on `/health`; it may write only `logs/`.
 
-Build and run it locally (after `dvc pull`, so the model exists):
+Build and run it locally (the DagsHub credentials come from `.env`):
 
 ```bash
 docker build --build-arg GIT_COMMIT=$(git rev-parse HEAD) -t insurance-api:local .
-docker run --rm -p 8000:8000 insurance-api:local
+docker run --rm -p 8000:8000 --env-file .env insurance-api:local
 ```
 
 **After changing `requirements*.txt` or `environment.yml`, update the lock.** conda-lock cannot read the
@@ -199,7 +208,8 @@ rm lock-input.yml
 **One-time setup.** A Render web service running the image `ghcr.io/<owner>/<repo>:<version>` (health check path
 `/health`; Render sets `PORT`), the repository secret `RENDER_DEPLOY_HOOK_URL` and the variable `RENDER_SERVICE_URL`.
 Render can pull the image only if the GitHub package is public or Render has a registry credential with
-`read:packages`.
+`read:packages`. In the service's environment, set `MLFLOW_TRACKING_USERNAME` (DagsHub user) and
+`MLFLOW_TRACKING_PASSWORD` (DagsHub token), so the container can download the model.
 
 **Release.** A person decides what ships and when; the workflow does the rest:
 
@@ -207,9 +217,10 @@ Render can pull the image only if the GitHub package is public or Render has a r
 2. Merge `dev` into `main` through a pull request, and add the version to [CHANGELOG.md](CHANGELOG.md) in it.
 3. Publish a GitHub Release from `main` with a tag such as `v1.0.0`.
 
-`release-guard.yml` accepts only `vMAJOR.MINOR.PATCH` tags that are on `main`. CI then runs on the tag;
-`python -m scripts.fetch_prod_model` downloads the model `prod` points to (with `DAGSHUB_USER` and `DAGSHUB_TOKEN`; run
-locally, it replaces `models/model.joblib`); the image is built, smoke tested, pushed and deployed.
+`release-guard.yml` accepts only `vMAJOR.MINOR.PATCH` tags that are on `main`. CI then runs on the tag; the image is
+built and started with `DAGSHUB_USER` and `DAGSHUB_TOKEN`, and the smoke test checks it loaded the version `prod` points
+to (found with `python -m scripts.fetch_prod_model`, which run locally also replaces `models/model.joblib`). The image is
+then pushed and deployed, and Render's container loads `prod` the same way.
 
 **Smoke test.** `scripts/smoke_test.py` checks the container before it is pushed and the live service after the deploy.
 It waits for `/health`, checks the service runs the release's commit and model, predicts
@@ -220,11 +231,13 @@ library, so any machine can run it against a running API:
 python scripts/smoke_test.py --url http://127.0.0.1:8000 --expect-commit "$(git rev-parse HEAD)"
 ```
 
-**Rollback** to an older tag, for example `v1.0.0`:
+**Rollback.** Code and model roll back separately, because the image holds no model:
 
-1. In GitHub, open Actions > "CD - Deploy to Render" > Run workflow, and enter the tag.
-2. The workflow redeploys that tag's existing image, so code and model go back together, and smoke tests it.
-3. Move `prod` back to that image's model version on DagsHub, so the next release does not ship the bad model again.
+- **Model:** move `prod` back to the previous version on DagsHub, then restart the Render service (Manual Deploy >
+  Restart). The container loads that version when it starts; check `model_version` on `/health`.
+- **Code**, to an older tag such as `v1.0.0`: in GitHub, open Actions > "CD - Deploy to Render" > Run workflow, and
+  enter the tag. The workflow redeploys that tag's existing image and smoke tests it; it serves whatever `prod` points
+  to, so move `prod` back first if the model must go back too.
 
 ## Model card
 

@@ -5,16 +5,27 @@ The request contract is built from ``config.yaml``: the predictor columns of the
 ``data`` section, the bounds of ``validation.ranges`` and the levels of
 ``validation.allowed_values``, so the API accepts exactly what the pipeline
 validates. Unknown fields, wrong types and out-of-range values get a 422.
-The model is loaded once at startup; ``GIT_COMMIT`` and ``MODEL_VERSION``
-(set when the image is built) are reported by ``/health`` and every prediction.
+The model is loaded once at startup, from where ``MODEL_SOURCE`` says:
+
+- ``registry`` (the Docker image): the version the MLflow alias ``tracking.alias``
+  (``prod``) points to, downloaded from DagsHub with ``MLFLOW_TRACKING_USERNAME``
+  and ``MLFLOW_TRACKING_PASSWORD``. Moving the alias and restarting the service
+  changes the model without a new image.
+- ``local`` (the default): the file at ``paths.model_artifact`` (``dvc pull`` or
+  ``python -m src.main``), labelled with ``MODEL_VERSION`` if set.
+
+``/health`` and every prediction report the model version that was loaded, and
+``GIT_COMMIT`` (set when the image is built) as the code version.
 """
 import logging
 import os
+import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator, Literal, Mapping
 
 import pandas as pd
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -24,12 +35,15 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 from src.config import COLUMN_SETTINGS, DEFAULT_CONFIG_PATH, PROJECT_ROOT, load_config, require_settings
 from src.infer import infer
 from src.logging import setup_logging
+from src.registry import download_model, resolve_model, version_label
 from src.utils import load_model
 from src.validate import check_range_rule, validation_rules
 
 logger = logging.getLogger(__name__)
 
 API_SETTINGS = (*COLUMN_SETTINGS, "paths.model_artifact")
+SOURCE_VARIABLE = "MODEL_SOURCE"
+MODEL_SOURCES = ("local", "registry")
 # Strict: no type coercion ("40" is not an age), no extra fields, no NaN or infinity.
 STRICT = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 
@@ -49,15 +63,43 @@ class Prediction(BaseModel):
     model_version: str
 
 
-def build_info() -> dict[str, str]:
-    """Read the commit and model version baked into the image.
+def git_commit() -> str:
+    """Read the commit baked into the image.
 
     Returns:
-        ``{"commit": ..., "model_version": ...}``; ``"local"`` and ``"unknown"``
-        outside an image built by the release workflow.
+        The ``GIT_COMMIT`` variable; ``"local"`` outside an image built by the release workflow.
     """
-    return {"commit": os.environ.get("GIT_COMMIT", "local"),
-            "model_version": os.environ.get("MODEL_VERSION", "unknown")}
+    return os.environ.get("GIT_COMMIT", "local")
+
+
+def load_serving_model(cfg: Mapping[str, Any], model_path: Path) -> tuple[Any, str]:
+    """Load the model to serve from the source ``MODEL_SOURCE`` names.
+
+    Args:
+        cfg: Loaded configuration; ``registry`` also needs the ``tracking`` section.
+        model_path: The local model file, used by ``local``.
+
+    Returns:
+        ``(model bundle, version label)``; the label is ``<model>:v<version>`` from
+        the registry, or ``MODEL_VERSION`` (default ``"unknown"``) for a local file.
+
+    Raises:
+        ValueError: If ``MODEL_SOURCE`` is unknown or a setting is missing.
+        FileNotFoundError: If the local model file does not exist.
+        ConnectionError: If MLflow cannot be read, the alias is not set or the download fails.
+    """
+    source = os.environ.get(SOURCE_VARIABLE) or "local"
+    if source not in MODEL_SOURCES:
+        raise ValueError(f"{SOURCE_VARIABLE} must be one of {', '.join(MODEL_SOURCES)}, got {source!r}")
+    if source == "registry":
+        version = resolve_model(cfg)
+        with tempfile.TemporaryDirectory() as folder:
+            bundle = load_model(download_model(cfg, version, Path(folder)))
+        return bundle, version_label(version)
+    if not model_path.is_file():
+        raise FileNotFoundError(f"Model file not found: {model_path}. Run dvc pull or python -m src.main first, "
+                                f"or set {SOURCE_VARIABLE}=registry")
+    return load_model(model_path), os.environ.get("MODEL_VERSION", "unknown")
 
 
 async def reject_invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -135,21 +177,25 @@ def create_app(config_path: Path = DEFAULT_CONFIG_PATH, root: Path = PROJECT_ROO
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         """Configure logging and load the model before the first request.
 
+        A ``.env`` file in ``root`` is read first, for local runs; Render and
+        CI pass the same variables directly.
+
         Args:
-            app: The application; the model bundle is kept on ``app.state.bundle``.
+            app: The application; the model bundle and its version are kept on
+                ``app.state.bundle`` and ``app.state.model_version``.
 
         Returns:
             A context manager that runs while the service is up.
 
         Raises:
-            FileNotFoundError: If the model file does not exist.
+            ValueError: If ``MODEL_SOURCE`` is unknown or a setting is missing.
+            FileNotFoundError: If the local model file does not exist.
+            ConnectionError: If the registry cannot provide the model.
         """
         setup_logging(cfg, root)
-        if not model_path.is_file():
-            raise FileNotFoundError(f"Model file not found: {model_path}. Run dvc pull or python -m src.main first")
-        app.state.bundle = load_model(model_path)
-        logger.info("Serving %s (model %s, commit %s)", model_path, build_info()["model_version"],
-                    build_info()["commit"])
+        load_dotenv(Path(root) / ".env")
+        app.state.bundle, app.state.model_version = load_serving_model(cfg, model_path)
+        logger.info("Serving model %s (commit %s)", app.state.model_version, git_commit())
         yield
 
     app = FastAPI(title="Insurance cost API", summary="Yearly medical charges for a prospective customer",
@@ -157,13 +203,16 @@ def create_app(config_path: Path = DEFAULT_CONFIG_PATH, root: Path = PROJECT_ROO
     app.add_exception_handler(RequestValidationError, reject_invalid_request)
 
     @app.get("/health", response_model=Health)
-    def health() -> Health:
+    def health(request: Request) -> Health:
         """Report that the model is loaded, with the code and model versions.
+
+        Args:
+            request: The incoming request, giving access to the loaded model's version.
 
         Returns:
             Status ``ok``, the Git commit and the model version.
         """
-        return Health(status="ok", **build_info())
+        return Health(status="ok", commit=git_commit(), model_version=request.app.state.model_version)
 
     @app.post("/predict", response_model=Prediction)
     def predict(customer: customer_model, request: Request) -> Prediction:
@@ -180,7 +229,7 @@ def create_app(config_path: Path = DEFAULT_CONFIG_PATH, root: Path = PROJECT_ROO
         """
         frame = pd.DataFrame([customer.model_dump()])
         value = float(infer(request.app.state.bundle, frame)["prediction"].iloc[0])
-        return Prediction(prediction=value, model_version=build_info()["model_version"])
+        return Prediction(prediction=value, model_version=request.app.state.model_version)
 
     return app
 

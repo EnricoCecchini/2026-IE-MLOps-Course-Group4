@@ -2,18 +2,17 @@
 # Serving container only
 # Packages the FastAPI inference service (src/api.py), NOT training code.
 #
-# Release image = code + ONE promoted model ("promote with a label, ship with a release")
-#   deploy.yml runs `python -m scripts.fetch_prod_model` (MLflow alias prod on DagsHub -> e.g. insurance-cost-model:v7),
-#   then builds with:
-#     docker build --build-arg MODEL_VERSION=insurance-cost-model:v7 \
-#                  --build-arg GIT_COMMIT=$(git rev-parse HEAD) -t insurance-api:local .
-#   Locally, `dvc pull` (or `python -m src.main`) provides models/model.joblib instead
-#   Rollback = redeploy the previous release image: code and model roll back together
+# Release image = code only; the model comes from the MLflow registry when the container starts
+#   MODEL_SOURCE=registry: the API resolves the alias prod on DagsHub (e.g. insurance-cost-model:v7) and downloads it,
+#   with MLFLOW_TRACKING_USERNAME and MLFLOW_TRACKING_PASSWORD passed at run time (Render environment), never baked in
+#     docker build --build-arg GIT_COMMIT=$(git rev-parse HEAD) -t insurance-api:local .
+#     docker run --rm -p 8000:8000 --env-file .env insurance-api:local
+#   Changing the model = move prod, then restart the service. Rollback of the code = redeploy an older release image
 #
 # Two stages keep the image small
 #   1. builder: conda + conda-lock install the exact environment from conda-lock.yml
-#   2. runtime: a slim Debian base receives ONLY the finished environment, config.yaml, the serving
-#      modules of src/ and the model (no conda, no package cache, no compilers, no training data)
+#   2. runtime: a slim Debian base receives ONLY the finished environment, config.yaml and the serving
+#      modules of src/ (no conda, no package cache, no compilers, no training data, no model file)
 # --------------------------------------------------------
 
 # ===== Stage 1: builder =====
@@ -30,9 +29,10 @@ RUN conda install -n base -c conda-forge conda-lock -y && \
     conda-lock install -p /opt/conda/envs/mlops /tmp/conda-lock.yml
 
 # Keep only what the API imports: these runtime roots plus every package they need (read from each package's
-# metadata, so versions stay exactly as locked). Notebook, test, DVC and MLflow tooling is removed: it is needed on
-# laptops and in CI, never in the serving image. Conda packages (Python and its system libraries) all stay
-ARG RUNTIME_ROOTS="fastapi uvicorn pydantic pandas numpy scikit-learn statsmodels joblib pyyaml python-dotenv"
+# metadata, so versions stay exactly as locked). mlflow-skinny reads the registry at startup; notebook, test and DVC
+# tooling is removed: it is needed on laptops and in CI, never in the serving image. Conda packages all stay
+ARG RUNTIME_ROOTS="fastapi uvicorn pydantic pandas numpy scikit-learn statsmodels joblib pyyaml python-dotenv \
+mlflow-skinny"
 RUN /opt/conda/envs/mlops/bin/python - <<'PY' > /tmp/unneeded.txt
 import os
 import re
@@ -82,23 +82,17 @@ ENV PYTHONUNBUFFERED=1 \
 
 COPY --from=builder /opt/conda/envs/mlops /opt/conda/envs/mlops
 
-# Explicit runtime files only. .dockerignore narrows src/ to the API and the modules prediction imports
-# (infer, train, features, clean_data, load_data, config, utils, logging); main.py, evaluate.py, tracking.py,
-# registry.py, ... are not in the context
+# Explicit runtime files only. .dockerignore narrows src/ to the API and the modules it imports
+# (infer, registry, train, features, ...); main.py, evaluate.py, tracking.py, ... are not in the context
 COPY config.yaml ./
 COPY src/ ./src/
-COPY models/model.joblib ./models/
 
-# Traceability, baked in at build time: /health reports both values
-# MODEL_VERSION: the registry version the model came from; GIT_COMMIT: the commit the code came from
-ARG MODEL_VERSION=unknown
+# Traceability: /health reports the commit baked in here and the model version loaded at startup
 ARG GIT_COMMIT=local
-ENV MODEL_VERSION=${MODEL_VERSION} \
-    GIT_COMMIT=${GIT_COMMIT} \
-    MODEL_SOURCE=local
+ENV GIT_COMMIT=${GIT_COMMIT} \
+    MODEL_SOURCE=registry
 LABEL org.opencontainers.image.revision=${GIT_COMMIT} \
-      org.opencontainers.image.title="insurance-cost-api" \
-      io.github.mlops.model-version=${MODEL_VERSION}
+      org.opencontainers.image.title="insurance-cost-api"
 
 # Fail the build (not the deploy) if the trimmed environment misses anything the API imports
 RUN python -c "import src.api"
@@ -110,8 +104,9 @@ USER app
 # Expose a default port (mostly for local documentation; Render sets $PORT)
 EXPOSE 8000
 
-# Readiness: /health returns 200 only when the model is loaded (Python, so the slim base needs no curl)
-HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+# Readiness: /health returns 200 only when the model is loaded (Python, so the slim base needs no curl).
+# The start period covers the download from DagsHub
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD python -c "import os, urllib.request; urllib.request.urlopen('http://localhost:' + os.environ.get('PORT', '8000') + '/health', timeout=5)" || exit 1
 
 # Start the FastAPI server using uvicorn

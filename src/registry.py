@@ -73,6 +73,18 @@ def resolve_model(cfg: Mapping[str, Any]) -> ModelVersion:
             ) from exc
 
 
+def version_label(version: ModelVersion) -> str:
+    """Name one registered version the way /health and the release workflow report it.
+
+    Args:
+        version: Registered version from :func:`resolve_model`.
+
+    Returns:
+        ``<model>:v<version>``, e.g. ``insurance-cost-model:v7``.
+    """
+    return f"{version.name}:v{version.version}"
+
+
 def download_model(cfg: Mapping[str, Any], version: ModelVersion, folder: Path) -> Path:
     """Download the model file of one registered version.
 

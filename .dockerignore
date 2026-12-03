@@ -15,12 +15,11 @@ logs
 reports
 **/__pycache__
 
-# The locked environment, the settings and the promoted model
+# The locked environment and the settings (the model is downloaded from MLflow when the container starts)
 !conda-lock.yml
 !config.yaml
-!models/model.joblib
 
-# The API and the modules it imports (evaluation, tracking and the pipeline runner stay out)
+# The API and the modules it imports (evaluation, tracking writes and the pipeline runner stay out)
 !src/__init__.py
 !src/api.py
 !src/clean_data.py
@@ -29,6 +28,7 @@ reports
 !src/infer.py
 !src/load_data.py
 !src/logging.py
+!src/registry.py
 !src/train.py
 !src/utils.py
 !src/validate.py
