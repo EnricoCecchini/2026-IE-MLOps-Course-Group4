@@ -17,7 +17,8 @@ First release: the prediction API on Render, serving `insurance-cost-model` v1 (
 - Continuous integration on every pull request; a release on `main` builds, smoke tests and deploys the image
 - Console and file logging for every module
 - Prediction API: `GET /health` and `POST /predict`, with a strict request contract built from `config.yaml`
-- Docker image for the prediction API, from the locked environment `conda-lock.yml`
+- Docker image for the prediction API, from the locked environment `conda-lock.yml`; it loads the model `prod` points
+  to from MLflow when it starts, so moving `prod` and restarting changes the model without a new image
 
 ### Changed
 
