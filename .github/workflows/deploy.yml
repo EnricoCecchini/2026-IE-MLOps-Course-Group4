@@ -3,18 +3,19 @@
 # Automation decides HOW:
 #   guard          the release tag must be on main (release-guard.yml)
 #   ci             rerun the full CI on the tag (ci.yml)
-#   publish-image  resolve prod to a concrete version (e.g. insurance-cost-model:v7), bake it into ONE
-#                  image with the code, smoke test the container, push it to ghcr.io (X.Y.Z, X.Y, latest, sha-abc1234)
-#   deploy         Render (image-backed service) deploys THAT image; smoke test the live URL
+#   publish-image  build the image (code only), smoke test the container, which loads the model MLflow alias prod
+#                  points to (e.g. insurance-cost-model:v7) at startup, push it to ghcr.io (X.Y.Z, X.Y, latest, sha-abc1234)
+#   deploy         Render (image-backed service) deploys THAT image, which loads prod at startup; smoke test the live URL
 # The model CI trains is reproducibility evidence only; it is never shipped
 #
-# Rollback: Actions > "CD - Deploy to Render" > Run workflow > tag (e.g. v3.0.0)
+# Rollback of the code: Actions > "CD - Deploy to Render" > Run workflow > tag (e.g. v3.0.0)
 #   skips guard, ci and publish-image and redeploys the existing image ghcr.io/<owner>/<repo>:3.0.0
-#   (code and model roll back together); then move prod back in MLflow on DagsHub so the next release does not re-ship it
+# Rollback of the model: move prod back in MLflow on DagsHub, then restart the Render service (no workflow needed)
 #
 # One-time setup
 #   Secrets    RENDER_DEPLOY_HOOK_URL, DAGSHUB_TOKEN (MLflow here, DVC in ci.yml)
 #   Variables  RENDER_SERVICE_URL, DAGSHUB_USER (MLflow here, DVC in ci.yml)
+#   Render     MLFLOW_TRACKING_USERNAME and MLFLOW_TRACKING_PASSWORD (the same DagsHub user and token)
 
 name: CD - Deploy to Render
 
@@ -82,8 +83,9 @@ jobs:
             - name: Set up uv
               uses: astral-sh/setup-uv@v10.4.1
 
-            # MLflow reads the DagsHub credentials from its own variable names
-            - name: Resolve MLflow alias prod to a concrete version and download it
+            # MLflow reads the DagsHub credentials from its own variable names. The version is what the container
+            # must report when it starts (the downloaded file is not used: .dockerignore keeps it out of the image)
+            - name: Find the version MLflow alias prod points to
               id: model
               env:
                   MLFLOW_TRACKING_USERNAME: ${{ vars.DAGSHUB_USER }}
@@ -104,7 +106,7 @@ jobs:
                       type=raw,value=latest
                       type=sha,format=short
 
-            - name: Build the release image (code + promoted model), load it locally
+            - name: Build the release image (code only), load it locally
               uses: docker/build-push-action@v7
               with:
                   context: .
@@ -113,17 +115,18 @@ jobs:
                   tags: ${{ steps.meta.outputs.tags }}
                   labels: ${{ steps.meta.outputs.labels }}
                   build-args: |
-                      MODEL_VERSION=${{ steps.model.outputs.MODEL_VERSION }}
                       GIT_COMMIT=${{ steps.commit.outputs.sha }}
 
-            # The exact image that will be pushed must answer /health and /predict BEFORE it is pushed
+            # The exact image that will be pushed must load prod and answer /health and /predict BEFORE it is pushed
             - name: Smoke test the container
               env:
                   IMAGE: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
                   SHA: ${{ steps.commit.outputs.sha }}
                   MODEL_VERSION: ${{ steps.model.outputs.MODEL_VERSION }}
+                  MLFLOW_TRACKING_USERNAME: ${{ vars.DAGSHUB_USER }}
+                  MLFLOW_TRACKING_PASSWORD: ${{ secrets.DAGSHUB_TOKEN }}
               run: |
-                  docker run -d --name api -p 8000:8000 "$IMAGE"
+                  docker run -d --name api -p 8000:8000 -e MLFLOW_TRACKING_USERNAME -e MLFLOW_TRACKING_PASSWORD "$IMAGE"
                   python scripts/smoke_test.py --url http://127.0.0.1:8000 --expect-commit "$SHA" \
                       --expect-model-version "$MODEL_VERSION" --timeout 180 --interval 5
 
@@ -145,7 +148,7 @@ jobs:
                   for tag in $TAGS; do docker push "$tag"; done
                   echo "### Released image" >> "$GITHUB_STEP_SUMMARY"
                   echo "$TAGS" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
-                  echo "- model: ${{ steps.model.outputs.MODEL_VERSION }}" >> "$GITHUB_STEP_SUMMARY"
+                  echo "- model loaded at startup when smoke tested: ${{ steps.model.outputs.MODEL_VERSION }} (prod)" >> "$GITHUB_STEP_SUMMARY"
 
     deploy:
         needs: [ci, publish-image]

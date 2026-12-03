@@ -5,16 +5,18 @@ answers must equal ``src.infer`` on the same customer.
 """
 from pathlib import Path
 
+import mlflow
 import pandas as pd
 import pytest
 import yaml
 from fastapi.testclient import TestClient
 
 from conftest import CATEGORICAL, NUMERIC, TARGET, make_raw
-from src.api import build_info, create_app, request_model
+from src.api import create_app, git_commit, request_model
 from src.config import DEFAULT_CONFIG_PATH, load_config
 from src.infer import infer
 from src.main import main
+from src.tracking import register_model, start_run
 from src.utils import load_model
 
 CUSTOMER = {"age": 40, "sex": "female", "bmi": 35.0, "children": 1, "smoker": "yes", "region": "southeast"}
@@ -56,6 +58,12 @@ def trained(tmp_path_factory) -> Path:
     return config
 
 
+@pytest.fixture(autouse=True)
+def local_source(monkeypatch):
+    """Serve the local model file unless a test chooses the registry."""
+    monkeypatch.delenv("MODEL_SOURCE", raising=False)
+
+
 @pytest.fixture
 def client(trained: Path, monkeypatch) -> TestClient:
     """A running API (startup done, model loaded) with the build info an image would carry."""
@@ -72,11 +80,13 @@ def test_health_reports_commit_and_model_version(client):
     assert response.json() == {"status": "ok", "commit": "abc123", "model_version": "insurance-cost-model:v7"}
 
 
-def test_build_info_defaults_outside_an_image(monkeypatch):
-    """Without the image's environment the API still answers, with placeholder versions."""
+def test_versions_default_outside_an_image(trained, monkeypatch):
+    """Without the image's variables the API still answers, with placeholder versions."""
     monkeypatch.delenv("GIT_COMMIT", raising=False)
     monkeypatch.delenv("MODEL_VERSION", raising=False)
-    assert build_info() == {"commit": "local", "model_version": "unknown"}
+    assert git_commit() == "local"
+    with TestClient(create_app(trained, trained.parent)) as running:
+        assert running.get("/health").json()["model_version"] == "unknown"
 
 
 def test_predict_matches_infer_on_the_trained_model(client, trained):
@@ -142,8 +152,58 @@ def test_predict_does_not_log_the_customer(client, trained, caplog):
 def test_startup_fails_without_a_model(trained, tmp_path):
     """A missing model stops the service at startup instead of failing every request."""
     app = create_app(trained, tmp_path)
-    with pytest.raises(FileNotFoundError, match="Model file not found: .*dvc pull"):
+    with pytest.raises(FileNotFoundError, match="Model file not found: .*dvc pull.*MODEL_SOURCE=registry"):
         with TestClient(app):
+            pass
+
+
+def test_startup_rejects_an_unknown_model_source(trained, monkeypatch):
+    """A typo in MODEL_SOURCE stops the service and lists the valid sources."""
+    monkeypatch.setenv("MODEL_SOURCE", "s3")
+    with pytest.raises(ValueError, match="MODEL_SOURCE must be one of local, registry, got 's3'"):
+        with TestClient(create_app(trained, trained.parent)):
+            pass
+
+
+# ---------- integration: tracking registers -> registry resolves prod -> api serves it ----------
+
+@pytest.fixture
+def registry_config(trained: Path, tracking_cfg: dict, online, tmp_path: Path, monkeypatch) -> Path:
+    """Register the trained model twice in a local MLflow store and serve from the registry.
+
+    Returns:
+        A config with the API settings of ``trained`` and the local ``tracking`` section; no alias is set yet.
+    """
+    cfg = yaml.safe_load(trained.read_text(encoding="utf-8"))
+    cfg["tracking"] = tracking_cfg["tracking"]
+    for _ in range(2):
+        with start_run(tracking_cfg) as run:
+            register_model(run, tracking_cfg, trained.parent / "models" / "model.joblib")
+    config = tmp_path / "config.yaml"
+    config.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    monkeypatch.setenv("MODEL_SOURCE", "registry")
+    monkeypatch.delenv("MODEL_VERSION", raising=False)
+    return config
+
+
+def test_registry_source_serves_the_version_prod_points_to(registry_config, trained, tmp_path):
+    """Moving prod and restarting changes the served model, with no new image; predictions are unchanged."""
+    client = mlflow.MlflowClient()
+    bundle = load_model(trained.parent / "models" / "model.joblib")
+    expected = float(infer(bundle, pd.DataFrame([CUSTOMER]))["prediction"].iloc[0])
+    for version in ("1", "2"):
+        client.set_registered_model_alias("test-model", "prod", version)
+        with TestClient(create_app(registry_config, tmp_path)) as running:
+            assert running.get("/health").json()["model_version"] == f"test-model:v{version}"
+            assert running.post("/predict", json=CUSTOMER).json() == {
+                "prediction": expected, "model_version": f"test-model:v{version}"}
+    assert not (tmp_path / "models").exists()  # downloaded to a temporary folder, never kept
+
+
+def test_registry_source_without_prod_does_not_start(registry_config, tmp_path):
+    """No alias set: the service refuses to start, saying a person must set it."""
+    with pytest.raises(ConnectionError, match="alias 'prod' of model 'test-model'.*A person must set the alias"):
+        with TestClient(create_app(registry_config, tmp_path)):
             pass
 
 
