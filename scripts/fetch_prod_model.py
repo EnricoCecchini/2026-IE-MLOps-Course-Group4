@@ -13,7 +13,7 @@ from typing import Sequence
 from dotenv import load_dotenv
 
 from src.config import DEFAULT_CONFIG_PATH, PROJECT_ROOT, load_config
-from src.registry import download_model, resolve_model
+from src.registry import download_model, resolve_model, version_label
 from src.utils import run_command
 
 logger = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ def fetch(config_path: Path, root: Path) -> str:
     cfg = load_config(config_path)
     version = resolve_model(cfg)
     download_model(cfg, version, (root / cfg["paths"]["model_artifact"]).parent)
-    label = f"{version.name}:v{version.version}"
+    label = version_label(version)
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as handle:
