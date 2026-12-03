@@ -1,8 +1,10 @@
 # Changelog
 
-One entry per release tag, newest first. Versions follow `vMAJOR.MINOR.PATCH`. Nothing has been released yet.
+One entry per release tag, newest first. Versions follow `vMAJOR.MINOR.PATCH`.
 
-## Unreleased
+## v1.0.0 (2026-12-03)
+
+First release: the prediction API on Render, serving `insurance-cost-model` v1 (MLflow alias `prod`).
 
 ### Added
 
@@ -12,7 +14,7 @@ One entry per release tag, newest first. Versions follow `vMAJOR.MINOR.PATCH`. N
 - Data and model versioning with DVC, stored on DagsHub
 - Run tracking and model registry with MLflow on DagsHub, off by default
 - Release smoke test `scripts/smoke_test.py`: health, versions, a sample prediction and the 422 contract
-- Continuous integration on every pull request; release guard and deploy workflow (deploy not usable yet)
+- Continuous integration on every pull request; a release on `main` builds, smoke tests and deploys the image
 - Console and file logging for every module
 - Prediction API: `GET /health` and `POST /predict`, with a strict request contract built from `config.yaml`
 - Docker image for the prediction API, from the locked environment `conda-lock.yml`
