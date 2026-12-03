@@ -403,7 +403,7 @@ All figures are measured on the same reserved sample (134 customers) and reprodu
 | Does the model beat the current method? | **On MAE, yes; on the KPI, no.** MAE 1,501.5 vs. 2,423.5, but 53.0% vs. 26.1% of customers underestimated |
 | What is at stake per customer? | The current method underestimates by 1,098 per customer per year on average; the current model by 1,263 (OLS: 2,275) |
 | What does it cost to run? | A full training run takes about 3 seconds and one prediction about 7 ms on a laptop; no paid infrastructure is used yet |
-| How much complexity does it add? | 11 Python modules, about 350 automated tests and one config file, maintained by the team |
+| How much complexity does it add? | 15 Python modules, 462 automated tests, 3 GitHub workflows, Docker, DVC and MLflow, maintained by the team |
 | What does the pipeline give even before the model wins? | A reproducible baseline, data validation, and a quality gate that stops any model that does not beat the current method by 10% |
 
 **What this means:** the model is now clearly more accurate on a typical quote and passes the
@@ -424,8 +424,8 @@ enough to replace the current method. **Decision needed (team):** whether to jud
 - **Problem:** pain point (what goes wrong with the current method) not stated; the baseline is measured on historical data only
 - **Model:** it passes the MAE quality gate (1,501.5 vs. 2,181.2 required) but misses the business KPI (53.0% underestimated vs. a 20.9% target); `sex` and `region` have not been re-tested with the interactions
 - **Metrics:** `mae` does not measure the direction of errors; training on it makes the model underestimate 53.0% of customers. Whether the gate should judge `mae` or `underestimation_rate` is not decided
-- **Solution:** legal or policy basis for using `bmi` not documented; future coverage decisions in or out of scope not decided; person responsible for the final decision not named; no rule for what triggers the fallback; GitHub Pages cannot serve real-time predictions, so hosting must be revisited
+- **Solution:** legal or policy basis for using `bmi` not documented; future coverage decisions in or out of scope not decided; person responsible for the final decision not named; no rule for what triggers the fallback; the API runs on Render's free tier, which sleeps when idle, so always-on hosting must be decided before real use
 - **Data:** owner, licence and whether the data is simulated To be confirmed; label source not stated; retraining frequency not set, and labels only arrive after a full year of coverage; self-reported `smoker` and `bmi` not addressed; legal basis for processing health data and the impact assessment not yet done; the raw and processed CSVs still contain `sex` (the model ignores it), so ingestion should drop unused fields
 - **Risks:** no data quality or operational risk listed; `mae` monitoring is delayed by about a year with no early-warning monitor; infrastructure cost conflicts with tools rated LOW and is not labelled as an estimate
 - **Key takeaway:** no reproducibility, testing or monitoring benefit named; mentions operating costs, which the KPI does not measure
-- **Limits and operations:** cost per prediction not measured; `mae` and KPI monitoring, the fallback rule and the prediction API are not implemented yet (next deliverable: automation)
+- **Limits and operations:** cost per prediction not measured; `mae` and KPI monitoring and the fallback rule are not implemented yet (the prediction API is live, see [Prediction API](#prediction-api))
