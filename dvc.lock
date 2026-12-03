@@ -17,8 +17,8 @@ stages:
       size: 966
     - path: src
       hash: md5
-      md5: ff53d2017010913184b4fbfe3c63eeb4.dir
-      size: 121186
+      md5: 1f21390e329adbb350f7ddc4a5e9beaa.dir
+      size: 120998
       nfiles: 16
     outs:
     - path: data/inference/inference.csv
