@@ -13,7 +13,8 @@ One entry per release tag, newest first. Versions follow `vMAJOR.MINOR.PATCH`. N
 - Run tracking and model registry with MLflow on DagsHub, off by default
 - Continuous integration on every pull request; release guard and deploy workflow (deploy not usable yet)
 - Console and file logging for every module
-- Docker image for the prediction API, from the locked environment `conda-lock.yml` (needs the API to build)
+- Prediction API: `GET /health` and `POST /predict`, with a strict request contract built from `config.yaml`
+- Docker image for the prediction API, from the locked environment `conda-lock.yml`
 
 ### Changed
 

@@ -103,8 +103,8 @@ LABEL org.opencontainers.image.revision=${GIT_COMMIT} \
 # Fail the build (not the deploy) if the trimmed environment misses anything the API imports
 RUN python -c "import src.api"
 
-# Do not run the API as root
-RUN useradd --create-home --uid 1000 app
+# Do not run the API as root; it may write only its log folder (paths.log_file)
+RUN useradd --create-home --uid 1000 app && mkdir -p logs && chown app logs
 USER app
 
 # Expose a default port (mostly for local documentation; Render sets $PORT)

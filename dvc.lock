@@ -5,8 +5,8 @@ stages:
     deps:
     - path: config.yaml
       hash: md5
-      md5: 7db5a3c0f14bcab5af3eea4ca22d61cd
-      size: 5142
+      md5: fbe1c104ec46f433d5022281aa8898cf
+      size: 5239
     - path: data/raw/insurance.csv
       hash: md5
       md5: d5364d06246fb4bfa4cc7d1ee89ebd0d
@@ -17,9 +17,9 @@ stages:
       size: 966
     - path: src
       hash: md5
-      md5: 2ab784efb0dd34f8e538633cfe117844.dir
-      size: 113253
-      nfiles: 15
+      md5: 1f21390e329adbb350f7ddc4a5e9beaa.dir
+      size: 120998
+      nfiles: 16
     outs:
     - path: data/inference/inference.csv
       hash: md5

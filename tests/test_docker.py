@@ -8,14 +8,14 @@ import yaml
 from test_dependencies import normalise, read_requirements
 
 ROOT = Path(__file__).resolve().parent.parent
-SERVING_ENTRY = "infer"  # src/api.py predicts through src/infer.py
+SERVING_ENTRY = "api"  # the image runs src/api.py
 
 
 def src_imports(module: str) -> set[str]:
     """Return the ``src`` modules one module imports directly.
 
     Args:
-        module: Module name inside ``src/``, e.g. ``"infer"``.
+        module: Module name inside ``src/``, e.g. ``"api"``.
 
     Returns:
         Imported module names, e.g. ``{"train", "utils"}``.
@@ -26,10 +26,10 @@ def src_imports(module: str) -> set[str]:
 
 
 def serving_modules() -> set[str]:
-    """Return every ``src`` module prediction needs, following imports from ``src/infer.py``.
+    """Return every ``src`` module the API needs, following imports from ``src/api.py``.
 
     Returns:
-        Module names, e.g. ``{"infer", "train", "features", ...}``.
+        Module names, e.g. ``{"api", "infer", "train", ...}``.
     """
     needed, todo = set(), [SERVING_ENTRY]
     while todo:
@@ -40,11 +40,11 @@ def serving_modules() -> set[str]:
     return needed
 
 
-def test_dockerignore_lets_in_every_module_prediction_imports():
+def test_dockerignore_lets_in_every_module_the_api_imports():
     """A new import in the serving code fails here, not in the image build."""
     allowed = set(re.findall(r"^!src/(\w+)\.py$", (ROOT / ".dockerignore").read_text(encoding="utf-8"), re.M))
     assert serving_modules() <= allowed
-    assert {"__init__", "api"} <= allowed
+    assert "__init__" in allowed
 
 
 def test_dockerignore_starts_by_excluding_everything():
