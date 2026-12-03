@@ -2,6 +2,22 @@
 
 One entry per release tag, newest first. Versions follow `vMAJOR.MINOR.PATCH`.
 
+## v1.0.4 (2026-12-03)
+
+### Changed
+
+- Quality gate back to MAE 2,181.2 (0.90 x the sales team's method), the threshold the business case and README
+  justify; `config.yaml` and `dvc.lock` are again as in `v1.0.0`. The model and its predictions are unchanged
+
+### Added
+
+- The README links the business video, and its module and test counts and API status are up to date
+
+## v1.0.3 and v1.0.2 (2026-12-03)
+
+Test releases of the model update and rollback process. Both redeployed the code of `v1.0.1` (commit `0a601e1`);
+nothing changed.
+
 ## v1.0.1 (2026-12-03)
 
 ### Changed
