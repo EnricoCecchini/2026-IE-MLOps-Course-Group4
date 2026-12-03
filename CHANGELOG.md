@@ -2,6 +2,13 @@
 
 One entry per release tag, newest first. Versions follow `vMAJOR.MINOR.PATCH`.
 
+## v1.0.1 (2026-12-03)
+
+### Changed
+
+- Quality gate tightened from MAE 2,181.2 to 1,502 (`quality_gate.threshold`); the model and its predictions are
+  unchanged (MAE 1,501.5). This release exists to exercise a release and a rollback to `v1.0.0`
+
 ## v1.0.0 (2026-12-03)
 
 First release: the prediction API on Render, serving `insurance-cost-model` v1 (MLflow alias `prod`).
