@@ -20,7 +20,7 @@ reports
 !config.yaml
 !models/model.joblib
 
-# The API and the modules prediction imports (training, evaluation and tracking stay out)
+# The API and the modules it imports (evaluation, tracking and the pipeline runner stay out)
 !src/__init__.py
 !src/api.py
 !src/clean_data.py
@@ -31,3 +31,4 @@ reports
 !src/logging.py
 !src/train.py
 !src/utils.py
+!src/validate.py

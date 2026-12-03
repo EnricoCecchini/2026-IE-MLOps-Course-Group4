@@ -13,7 +13,7 @@
 version: 1
 metadata:
   content_hash:
-    linux-64: 9fc9c5422d74cf342c99f11f0777ffe61eff50a9157d1ef5d2355b303f261c91
+    linux-64: 10cae3d7352ec9af83997cb171b9a2fa8a33050a0c0c823aee0002d9b0d9fd85
   channels:
   - url: conda-forge
     used_env_vars: []
