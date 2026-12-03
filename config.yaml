@@ -64,7 +64,7 @@ split:
 # The sales team's current method (src/baseline.py): estimate a customer as the mean charges of
 # past customers with the same smoker status, age band and BMI band. Band edges are ascending and
 # closed on the left: age [30, 40, 50] gives under 30, 30-39, 40-49, 50+; bmi uses the WHO bands.
-# Scored on the reserved sample every run; the quality gate threshold was 0.90 x its MAE until v1.0.1.
+# Scored on the reserved sample every run; the quality gate threshold is 0.90 x its MAE.
 baseline:
   group_by: ["smoker"]
   bands:
@@ -81,13 +81,13 @@ model:
 # Go/no-go decision on the reserved sample. mae/rmse pass when value <= threshold,
 # r2 passes when value >= threshold.
 # The business case promises an MAE target and the model is trained to minimise absolute
-# error (model.objective), so training and the gate optimise the same thing. v1.0.0 used
-# 0.90 * baseline_mae = 2181.2 (baseline_mae = 2423.5, the similar-customers method on the same
-# reserved sample; README, "Problem and baseline"). v1.0.1 tightens it to 1502, just above the
-# current model's 1501.5, to exercise a release and a rollback: any worse model fails the gate.
+# error (model.objective), so training and the gate optimise the same thing. Threshold =
+# 0.90 * baseline_mae, where baseline_mae = 2423.5 is the similar-customers method on the same
+# reserved sample (see README, "Problem and baseline"). The current model scores ~1502 and
+# passes this gate.
 quality_gate:
   metric: "mae"
-  threshold: 1502
+  threshold: 2181.2
 # Experiment tracking and model registry: MLflow hosted on DagsHub (src/tracking.py writes,
 # src/registry.py reads). Used only with MLFLOW_MODE=online; credentials are in .env, never here.
 tracking:

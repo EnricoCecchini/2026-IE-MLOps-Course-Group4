@@ -5,8 +5,8 @@ stages:
     deps:
     - path: config.yaml
       hash: md5
-      md5: 5fc892c55ce439d3347542789854c749
-      size: 5332
+      md5: fbe1c104ec46f433d5022281aa8898cf
+      size: 5239
     - path: data/raw/insurance.csv
       hash: md5
       md5: d5364d06246fb4bfa4cc7d1ee89ebd0d
