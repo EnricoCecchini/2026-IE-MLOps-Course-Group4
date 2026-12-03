@@ -136,17 +136,46 @@ gate, fails if the run does not reproduce the committed `dvc.lock`, and runs the
 the `pipeline-evidence` artifact, never the model. CI needs `DAGSHUB_USER` as a repository
 variable and `DAGSHUB_TOKEN` as a repository secret; branch protection should require both jobs.
 
+## Prediction API
+
+`src/api.py` serves the model in `models/model.joblib` (after `dvc pull` or `python -m src.main`):
+
+```bash
+uvicorn src.api:app --port 8000
+```
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /health` | `{"status": "ok", "commit": ..., "model_version": ...}`: the code and model the service runs |
+| `POST /predict` | `{"prediction": 40402.62, "model_version": ...}`: estimated yearly charges for one customer |
+| `GET /docs` | Interactive documentation with the request schema |
+
+```bash
+curl -X POST localhost:8000/predict -H "Content-Type: application/json" \
+  -d '{"age": 40, "bmi": 35, "children": 1, "smoker": "yes", "region": "southeast"}'
+```
+
+**The request contract comes from `config.yaml`**, so the API accepts exactly what the pipeline validates: one field per
+predictor in `data.numeric` and `data.categorical`, the bounds of `validation.ranges`, the levels of
+`validation.allowed_values`, and whole numbers for the columns in `data.integer`. Anything else gets a **422** naming
+the field: an unknown field, a missing one, a number sent as text, `40.5` years, `NaN`, or `"north"` as region.
+Error answers do not repeat the values sent, and requests are never logged, because they are health data.
+
+`commit` and `model_version` come from the `GIT_COMMIT` and `MODEL_VERSION` variables, which the release workflow
+bakes into the image; run locally they read `local` and `unknown`. The model is loaded at startup: if it is missing, the
+service does not start.
+
 ## Docker image
 
-The `Dockerfile` packages the prediction API (`src/api.py`, **not written yet**, so the image cannot be built yet),
-`config.yaml` and `models/model.joblib`, never the training code or data.
+The `Dockerfile` packages the prediction API (`src/api.py`), `config.yaml` and `models/model.joblib`, never the
+training code or data.
 
 - **Environment:** installed from `conda-lock.yml` (linux-64, every package version and checksum fixed), then trimmed to
   what the API imports; DVC, MLflow, tests and notebooks are left out.
 - **Files:** `.dockerignore` excludes everything, then adds back only the lock, the settings, the model and the modules
-  prediction imports. `tests/test_docker.py` fails if the serving code imports a module that is not let in, or if the
+  the API imports. `tests/test_docker.py` fails if the API imports a module that is not let in, or if the
   lock and `requirements*.txt` disagree.
-- **Runs** as a non-root user on `$PORT` (default 8000), with a health check on `/health`.
+- **Runs** as a non-root user on `$PORT` (default 8000), with a health check on `/health`; it may write only `logs/`.
 
 Build and run it locally (after `dvc pull`, so the model exists):
 
@@ -167,7 +196,7 @@ rm lock-input.yml
 
 ## Releases and rollback
 
-**Not usable yet:** `.github/workflows/deploy.yml` still needs the API and `scripts/smoke_test.py`, plus
+**Not usable yet:** `.github/workflows/deploy.yml` still needs `scripts/smoke_test.py`, plus
 the repository secret `RENDER_DEPLOY_HOOK_URL` and variable `RENDER_SERVICE_URL`. No release has been published.
 
 **Release.** A person decides what ships and when; the workflow does the rest:
