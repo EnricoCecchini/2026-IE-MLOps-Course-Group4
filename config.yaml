@@ -28,6 +28,7 @@ data:
   target: "charges"
   numeric: ["age", "bmi", "children"]
   categorical: ["smoker", "region"]
+  integer: ["age", "children"]  # whole numbers only; the API rejects 40.5 years or 1.5 children
 # Features derived after encoding and imputation (src/features.py). A threshold adds a 0/1 flag named
 # <column>_ge_<edge>; an interaction adds the product of two encoded columns, named <a>_x_<b>.
 # bmi 30 is the WHO obesity edge the similar-customers baseline also uses.
