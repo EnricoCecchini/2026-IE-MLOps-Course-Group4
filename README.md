@@ -209,6 +209,15 @@ the repository secret `RENDER_DEPLOY_HOOK_URL` and variable `RENDER_SERVICE_URL`
 `python -m scripts.fetch_prod_model` downloads the model `prod` points to (with `DAGSHUB_USER` and `DAGSHUB_TOKEN`; run
 locally, it replaces `models/model.joblib`); the image is built, smoke tested, pushed and deployed.
 
+**Smoke test.** `scripts/smoke_test.py` checks the container before it is pushed and the live service after the deploy.
+It waits for `/health`, checks the service runs the release's commit and model, predicts
+`scripts/sample_request.json` and expects a 422 when an unknown field is added. It uses only the Python standard
+library, so any machine can run it against a running API:
+
+```bash
+python scripts/smoke_test.py --url http://127.0.0.1:8000 --expect-commit "$(git rev-parse HEAD)"
+```
+
 **Rollback** to an older tag, for example `v1.0.0`:
 
 1. In GitHub, open Actions > "CD - Deploy to Render" > Run workflow, and enter the tag.

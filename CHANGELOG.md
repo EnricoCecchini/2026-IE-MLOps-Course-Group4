@@ -11,6 +11,7 @@ One entry per release tag, newest first. Versions follow `vMAJOR.MINOR.PATCH`. N
 - BMI and smoker interaction features; MAE is now 1,501.5, against 2,423.5 for the baseline
 - Data and model versioning with DVC, stored on DagsHub
 - Run tracking and model registry with MLflow on DagsHub, off by default
+- Release smoke test `scripts/smoke_test.py`: health, versions, a sample prediction and the 422 contract
 - Continuous integration on every pull request; release guard and deploy workflow (deploy not usable yet)
 - Console and file logging for every module
 - Prediction API: `GET /health` and `POST /predict`, with a strict request contract built from `config.yaml`
